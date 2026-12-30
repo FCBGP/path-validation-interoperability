@@ -56,9 +56,9 @@ informative:
   RFC9774: # Deprecation of AS_SET and AS_CONFED_SET in BGP
   RFC10102: # Guidance to Avoid Carrying Resource Public Key Infrastructure (RPKI) Validation States in BGP Path Attributes
   I-D.ietf-sidrops-8210bis: # The Resource Public Key Infrastructure (RPKI) to Router Protocol, Version 2
-  ASPA-Verification: I-D.ietf-sidrops-aspa-verification # BGP AS_PATH Validation Based on Autonomous System Provider Authorization (ASPA) Objects
-  ASRA-Verification: I-D.sriram-sidrops-asra-verification # Autonomous System Relationship Authorization (ASRA) as an Extension to ASPA for Enhanced AS Path Verification
-  I-D.flechier-sidrops-pava # PAVA: BGP AS_PATH Validation by Querying ASes about Their Relationships
+  I-D.ietf-sidrops-aspa-verification: # BGP AS_PATH Validation Based on Autonomous System Provider Authorization (ASPA) Objects
+  I-D.sriram-sidrops-asra-verification: # Autonomous System Relationship Authorization (ASRA) as an Extension to ASPA for Enhanced AS Path Verification
+  I-D.flechier-sidrops-pava: # PAVA: BGP AS_PATH Validation by Querying ASes about Their Relationships
   I-D.fu-sidrops-rpki-common-diagnostic-interface: # A Common Diagnostic Interface for RPKI Object Validation
 
 
@@ -222,7 +222,7 @@ nearing publication with active BGP speaker implementations:
   clarified by {{RFC8481}}, and extended to BGP export by {{RFC8893}}.
 
 - ASPA-based AS_PATH validation, as specified in
-  {{ASPA-Verification}}, together with RPKI-to-Router
+  {{I-D.ietf-sidrops-aspa-verification}}, together with RPKI-to-Router
   Protocol Version 2 (RTRv2) transport in
   {{I-D.ietf-sidrops-8210bis}}.
 
@@ -238,7 +238,7 @@ with the primary-scope mechanisms, even where widespread production
 implementations do not yet exist:
 
 - Autonomous System Relationship Authorization (ASRA), as proposed
-  in {{ASRA-Verification}}.
+  in {{I-D.sriram-sidrops-asra-verification}}.
 
 - Path Validation by querying ASes (PAVA), as proposed in
   {{I-D.flechier-sidrops-pava}}.
@@ -353,7 +353,7 @@ handed to BGP policy and decision processes:
 - Retention of evaluated and non-evaluated routes in Adj-RIB-In to
   permit re-evaluation upon RTR updates or peering-context changes,
   consistent with the lessons reflected in {{RFC8481}} and
-  {{ASPA-Verification}}.
+  {{I-D.ietf-sidrops-aspa-verification}}.
 
 - Interface boundaries with local import/export policy, BGP
   best-path selection, and local operational telemetry (for example,
@@ -402,9 +402,9 @@ records (including AS 0) for the same Customer AS.
 Where a specification permits optional algorithmic variants or
 fallback behaviors, two compliant implementations can legitimately
 yield different results. Examples include selecting ASRA Algorithm A
-versus Algorithm B {{ASRA-Verification}}, applying
+versus Algorithm B {{I-D.sriram-sidrops-asra-verification}}, applying
 Downstream fallback on uncategorized Complex sessions in ASPA
-{{ASPA-Verification}}, or handling incomplete
+{{I-D.ietf-sidrops-aspa-verification}}, or handling incomplete
 deployment where unattested ASes produce Unknown outcomes rather
 than Invalid outcomes.
 
@@ -438,7 +438,7 @@ divergence to test.
   treat-as-withdraw per {{RFC7606}}, removing the route before path
   selection and typically leaving no retained route state for
   ASPA evaluation. By contrast,
-  {{ASPA-Verification}} specifies ASPA Invalid
+  {{I-D.ietf-sidrops-aspa-verification}} specifies ASPA Invalid
   outcomes for paths containing AS_SET or AS_CONFED_SET and
   discusses retaining Invalid routes in Adj-RIB-In. Implementations
   may diverge in whether the route is withdrawn silently, logged as
@@ -478,7 +478,7 @@ divergence to test.
 
 - Interoperability Question: On Complex sessions, {{RFC9234}} forbids
   BGP Role configuration (disabling OTC), and
-  {{ASRA-Verification}} forbids publishing the
+  {{I-D.sriram-sidrops-asra-verification}} forbids publishing the
   provider relationship in ASRA customer/peer sets. Different
   implementations can disagree on whether to apply per-prefix
   classification, silently fall back to Downstream validation,
@@ -513,7 +513,7 @@ divergence to test.
   updates or malicious manipulation.
 
 - Interoperability Question: Under
-  {{ASRA-Verification}}, Algorithm A and Algorithm
+  {{I-D.sriram-sidrops-asra-verification}}, Algorithm A and Algorithm
   B can yield opposite outcomes (Valid/Unknown vs. Invalid) on
   identical inputs when a downstream AS advertises an ASPA listing
   the upstream AS as its provider. Separately, in partial ASPA
