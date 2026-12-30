@@ -10,16 +10,16 @@ date:
 consensus: true
 v: 3
 
-workgroup: sidrops
+workgroup: "SIDR Operations"
 
 
 venue:
-  group: WG
-  type: Working Group
-  mail: WG@example.com
-  arch: https://example.com/WG
-  github: USER/REPO
-  latest: https://example.com/LATEST
+  group: "SIDR Operations"
+  type: "Working Group"
+  mail: "sidrops@ietf.org"
+  arch: "https://mailarchive.ietf.org/arch/browse/sidrops/"
+  github: "FCBGP/path-validation-interoperability"
+  latest: "https://FCBGP.github.io/path-validation-interoperability/draft-guo-sidrops-path-validation-interoperability.html"
 
 author:
   -
