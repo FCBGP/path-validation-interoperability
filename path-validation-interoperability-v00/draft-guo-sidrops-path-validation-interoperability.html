@@ -1,0 +1,2287 @@
+<!DOCTYPE html>
+<html lang="en" class="Internet-Draft">
+<head>
+<meta charset="utf-8">
+<meta content="Common,Latin" name="scripts">
+<meta content="initial-scale=1.0" name="viewport">
+<title>Path Validation Interoperability in BGP</title>
+<meta content="Ke Xu" name="author">
+<meta content="Xiaoliang Wang" name="author">
+<meta content="Yangfei Guo" name="author">
+<meta content="
+       Multiple Border Gateway Protocol (BGP) path security mechanisms have
+been specified or proposed, including Resource Public Key
+Infrastructure (RPKI) Route Origin Validation (ROV), Autonomous System
+Provider Authorization (ASPA), Only to Customer (OTC) using BGP
+Roles, BGPsec, Autonomous System Relationship Authorization (ASRA),
+and Path Validation by querying ASes (PAVA). While each mechanism
+defines its own verification logic and intended security properties,
+implementations must often operate on shared BGP UPDATE inputs,
+session contexts, and RPKI-to-Router (RTR) data feeds, and may
+evaluate several mechanisms concurrently. 
+       This document analyzes interoperability issues in BGP path validation
+from the perspective of the BGP speaker. It introduces a three-layer
+interoperability model covering input and context normalization,
+validation semantics and execution ordering, and result semantics and
+local handling. It classifies concrete conditions under which
+different implementations can produce inconsistent validation
+outcomes or divergent route-handling behavior for the same routing
+information, distinguishes intentional design differences from
+specification or implementation ambiguities, and outlines
+conformance-testing considerations. This document does not modify
+existing validation algorithms, define new BGP path attributes, or
+prescribe operator routing policies. 
+    " name="description">
+<meta content="xml2rfc 3.35.0" name="generator">
+<meta content="draft-guo-sidrops-path-validation-interoperability-latest" name="ietf.draft">
+<!-- Generator version information:
+  xml2rfc 3.35.0
+    Python 3.14.10
+    ConfigArgParse 1.10.2
+    google-i18n-address 3.1.1
+    intervaltree 3.2.1
+    Jinja2 3.1.6
+    lxml 6.2.1
+    natsort 8.4.0
+    platformdirs 4.14.9
+    pycountry 24.6.1
+    PyYAML 6.0.4
+    requests 2.34.2
+    wcwidth 0.9.6
+-->
+<link href="draft-guo-sidrops-path-validation-interoperability.xml" rel="alternate" type="application/rfc+xml">
+<link href="#copyright" rel="license">
+<style type="text/css">@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Italic'), local('Lora-Italic'), url('https://martinthomson.github.io/rfc-css/fonts/lora-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Lora Regular'), local('Lora-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/lora-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-cyrillic.woff2') format('woff2');
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-vietnamese.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Lora Bold'), local('Lora-Bold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-bold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: local('Lora SemiBold'), local('Lora-SemiBold'), url('https://martinthomson.github.io/rfc-css/fonts/lora-semibold-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Oxygen Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Oxygen Mono'), local('OxygenMono-Regular'), url('https://martinthomson.github.io/rfc-css/fonts/oxygenmono-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: italic;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic-ext.woff2') format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Sofia Sans Semi Condensed';
+  font-style: normal;
+  font-weight: 1 1000;
+  src: url('https://martinthomson.github.io/rfc-css/fonts/sofiasanssemicondensed-regular-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+  --background-color: #fff;
+  --text-color: #222;
+  --title-color: #191919;
+  --link-color: #2a6496;
+  --highlight-color: #f9f9f9;
+  --line-color: #eee;
+  --pilcrow-weak: #ddd;
+  --pilcrow-strong: #bbb;
+  --small-font-size: 14.5px;
+  --font-mono: 'Oxygen Mono', monospace;
+  --font-title: "Sofia Sans Semi Condensed", sans-serif;
+  scrollbar-color: #bbb #eee;
+}
+body {
+  max-width: 600px;
+  margin: 75px auto;
+  padding: 0 5px;
+  color: var(--text-color);
+  background-color: var(--background-color);
+  font: 16px/22px "Lora", serif;
+  scroll-behavior: smooth;
+}
+
+.ears {
+  display: none;
+}
+
+/* headings */
+section {
+  clear: both;
+}
+.section-number {
+  padding-right: 0.5em;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-title);
+  font-weight: 680;
+  margin: 0.8em 0 0.3em;
+  font-size-adjust: 0.5;
+  color: var(--title-color);
+}
+h1 {
+  &#title {
+    font-size: 32px;
+    line-height: 40px;
+    clear: both;
+    margin: 1.5em 0 0.2em;
+  }
+  &#rfcnum {
+    margin: 1.5em 0 0.2em;
+    & + h1#title {
+      margin: 0.2em 0;
+    }
+  }
+}
+
+h1, h2, h3 {
+  font-size: 22px;
+  line-height: 27px;
+}
+h4, h5, h6 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* general structure */
+.author {
+  padding-bottom: 0.3em;
+  vertical-align: top;
+}
+#abstract+p {
+  font-size: 18px;
+  line-height: 24px;
+  & code, & samp, & tt {
+    font-size: 16px;
+    line-height: 0;
+  }
+}
+
+p {
+  padding: 0;
+  margin: 0.5em 0;
+  text-align: left;
+}
+div {
+  margin: 0;
+}
+.alignRight {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    margin: 0;
+    float: right;
+    clear: both;
+  }
+  & > *:nth-child(2) {
+    clear: both;
+    display: block;
+    border: none;
+  }
+}
+svg {
+  display: block;
+  /* font-family isn't space-separated, but =~ will have to do */
+  &[font-family~="monospace" i], & [font-family~="monospace" i] {
+    font-family: var(--font-mono);
+  }
+}
+.alignCenter {
+  margin: 1em 0;
+  &.art-text {
+    background-color: var(--highlight-color);
+    border: 1px solid var(--line-color);
+    border-radius: 3px;
+    padding: 0.5em 1em 0;
+    margin-bottom: 0.5em;
+    & pre {
+      padding: 0;
+      width: auto;
+    }
+  }
+  & > *:first-child {
+    border: none;
+    /* this isn't optimal, but it's an existence proof.  PrinceXML doesn't
+       support flexbox yet.
+    */
+    display: table;
+    margin: 0 auto;
+  }
+}
+
+/* lists */
+ol, ul {
+  padding: 0;
+  margin: 0 0 0.5em 2em;
+  & :is(ol, ul) {
+    margin-left: 1em;
+  }
+}
+li {
+  margin: 0 0 0.25em 0;
+}
+ul.empty, .ulEmpty {
+  list-style-type: none;
+  & li {
+    margin-top: 0.5em;
+  }
+}
+:is(ul, ol).compact, .ulCompact, .olCompact {
+  margin: 0 0 0 2em;
+  & li {
+    margin: 0;
+    & :first-child { margin-top: 0; }
+    & :last-child { margin-bottom: 0; }
+  }
+}
+
+/* definition lists */
+dl {
+  clear: left;
+  --indent: 3ch;
+  /* --indent: attr(indent ch); not supported in any browser, but we can dream */
+  &.olPercent {
+    --indent: 5ch;
+    & > dt {
+      min-width: calc(var(--indent) - 2ch);
+      float: none;
+    }
+  }
+
+  dl > dd > & {
+    margin-top: 0.5em;
+    margin-bottom: 0;
+  }
+
+  &:not(.dlNewline) > dt {
+    float: left;
+    margin-right: 2ch;
+    min-width: 8ch;
+  }
+  & > dd {
+    margin-bottom: .8em;
+    margin-left: var(--indent) !important; /* stupid element overrides */
+    min-height: 2ex;
+  }
+}
+:is(dl.compact, .dlCompact) > dd {
+  margin-bottom: 0;
+  & > :is(:first-child, .break:first-child + *) {
+    margin-top: 0;
+  }
+  & > :is(:last-child) {
+    margin-bottom: 0;
+  }
+}
+:is(dd, span).break {
+  display: none;
+}
+
+/* links */
+a {
+  text-decoration: none;
+  &[href] {
+    color: var(--link-color);
+    &:hover { text-decoration: underline; }
+    &.selfRef {
+      color: var(--text-color);
+      &:hover {
+        text-decoration: none;
+        background-color: var(--highlight-color);
+      }
+    }
+  }
+}
+.iref + a[href].internal {
+  color: var(--text-color);
+}
+a.xref:is(.cite, .auto), :is(#status-of-memo, #copyright) a {
+  white-space: nowrap;
+}
+
+/* Figures */
+tt, code, pre {
+  background-color: var(--highlight-color);
+  font: 14px/22px var(--font-mono);
+}
+tt, code {
+  /* changing the font for inline elements leads to different ascender
+     and descender heights; as we want to retain baseline alignment,
+     remove leading to avoid altering the final height of lines
+     note: this fails if these blocks take an entire line,
+     a different solution would be great */
+  line-height: 0;
+}
+:is(h1, h2, h3, h4, h5, h6) :is(tt, code) {
+  font-size: 84%;
+}
+pre {
+  border: 1px solid var(--line-color);
+  font-size: 13.5px;
+  line-height: 16px;
+  letter-spacing: -0.2px;
+  margin: 5px;
+  padding: 5px;
+}
+img {
+  max-width: 100%;
+}
+figure {
+  margin: 0.5em 0;
+  padding: 0;
+  & blockquote {
+    margin: 0.8em 0.4em 0.4em;
+  }
+}
+figcaption, caption {
+  font-style: italic;
+  margin: 0.5em 1.5em;
+  text-align: left;
+  caption-side: bottom;
+}
+@media screen {
+  /* Auto-collapse boilerplate. */
+  :is(#status-of-memo, #copyright) {
+    & p {
+      margin: -2px 0;
+      max-height: 0;
+      transition: max-height 2s ease, margin 0.5s ease 0.5s;
+      overflow: hidden;
+    }
+    &:hover p,
+    & h2:target ~ p {
+      margin: 0.5em 0;
+      max-height: 500px;
+      overflow: auto;
+    }
+  }
+  pre, svg {
+    display: inline-block;
+    /* In the horizontal direction, sometimes people make over-sized figures.
+       Scrollbars for those is therefore necessary: auto adds them as necessary..
+       In the vertical direction, the line-height can combine with the font
+       asender/descender height to produce scrollbars: hidden avoids that. */
+    overflow: auto hidden;
+  }
+  pre {
+    max-width: 100%;
+    width: calc(100% - 22px - 1em);
+  }
+  svg {
+    max-width: calc(100% - 22px - 1em);
+  }
+  figure pre {
+    display: block;
+    width: calc(100% - 25px);
+  }
+  :is(pre, svg) + .pilcrow {
+    display: inline-block;
+    vertical-align: text-bottom;
+    padding-bottom: 8px;
+  }
+}
+
+/* aside, blockquote */
+aside, blockquote {
+  margin-left: 0;
+  padding: 0 2em;
+  font-style: italic;
+}
+blockquote {
+  margin: 1em 0;
+  border-left: 2px var(--pilcrow-strong) solid;
+}
+cite {
+  display: block;
+  text-align: right;
+  font-style: italic;
+}
+
+/* tables */
+table {
+  width: auto;
+  max-width: 100%;
+  margin: 0 0 1em;
+  border-collapse: collapse;
+  &.right { margin-left: auto; }
+  &.center { margin-left: auto; margin-right: auto; }
+  &.left { margin-right: auto; }
+  & .text-left { text-align: left; }
+  & .text-center { text-align: center; }
+  & .text-right { text-align: right; }
+  & caption {
+    margin: 0;
+    padding: 3px 0 3px 1em;
+  }
+  & p { margin: 0; }
+}
+
+thead, tbody {
+  border: 1px solid var(--line-color);
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 10px;
+}
+th {
+  background-color: var(--line-color);
+}
+:is(tr:nth-child(2n), thead+tbody > tr:nth-child(2n+1)) > td {
+  background-color: var(--background-color);
+}
+:is(tr:nth-child(2n+1), thead+tbody > tr:nth-child(2n)) > td {
+  background-color: var(--highlight-color);
+}
+
+/* pilcrow */
+a.pilcrow {
+  margin-left: 3px;
+  opacity: 0.2;
+  user-select: none;
+  &[href] {
+    color: var(--pilcrow-weak);
+    &:hover { text-decoration: none; }
+  }
+  @media not print {
+    :hover > &, &:focus {
+      opacity: 1;
+    }
+    &[href]:hover {
+      color: var(--pilcrow-strong);
+      background-color: transparent;
+    }
+  }
+  @media print {
+    display: none;
+  }
+}
+
+/* misc */
+hr {
+  border: 0;
+  border-top: 1px solid var(--line-color);
+}
+.bcp14 {
+  font-variant: small-caps;
+  font-weight: 600;
+  font-size: var(--small-font-size);
+}
+.role {
+  font-variant: all-small-caps;
+}
+sub, sup {
+  line-height: 1;
+  font-size: 80%;
+}
+
+/* info block */
+#identifiers {
+  margin: 0;
+  font-size: var(--small-font-size);
+  line-height: 18px;
+  --identifier-width: 15ch;
+  & dt {
+    width: var(--identifier-width);
+    min-width: var(--identifier-width);
+    clear: left;
+    float: left;
+    text-align: right;
+    margin-right: 1ch;
+  }
+  & dd {
+    margin: 0;
+    margin-left: calc(1em + var(--identifier-width)) !important;
+    min-width: 5em;
+  }
+  & .authors {
+    & .author {
+      display: inline-block;
+      margin-right: 1.5em;
+    }
+    & .org {
+      font-style: italic;
+    }
+  }
+}
+
+/* The prepared/rendered info at the very bottom of the page */
+.docInfo {
+  color: #999;
+  font-size: 0.9em;
+  font-style: italic;
+  margin-top: 2em;
+  & .prepared {
+    float: right;
+  }
+}
+
+/* table of contents */
+#toc {
+  padding: 0.75em 0 2em 0;
+  margin-bottom: 1em;
+
+  & nav {
+    & ul {
+      margin: 0 0.5em 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    & li {
+      line-height: 1.3em;
+      margin: 2px 0;
+      padding-left: 1.2em;
+      text-indent: -1.2em;
+    }
+  }
+  & a.xref {
+    white-space: normal;
+  }
+}
+
+.references {
+  & > dt {
+    text-align: right;
+    font-weight: bold;
+    min-width: 10ch;
+    margin-right: 1.5ch;
+    &:target::before {
+      content: "⇒";
+      margin: 0 10px 0 -25px;
+    }
+  }
+  & > dd {
+    margin-left: 12ch !important;
+    overflow: visible;
+    & .refInstance {
+      margin-bottom: 0.8em;
+    }
+    & .ascii {
+      margin-bottom: 0.25em;
+    }
+  }
+}
+
+#rfc\.index\.index + ul {
+  margin-left: 0;
+}
+
+/* authors */
+address.vcard {
+  font-style: normal;
+  max-width: 20em;
+  margin: 1em auto 1em 0;
+
+  & .nameRole {
+    font-weight: 700;
+    margin-left: 0;
+  }
+  & .label {
+    margin: 0.5em 0;
+  }
+  & .type {
+    display: none;
+  }
+  & .alternative-contact {
+    margin: 0.5em 0 0.25em 0;
+  }
+  & .non-ascii {
+    margin: 0 0 0 2em;
+  }
+  & div.left {
+    text-align: left;
+  }
+  & div.right {
+    text-align: right;
+  }
+}
+
+hr.addr {
+  border-top: 1px dashed;
+  margin: 0;
+  color: #ddd;
+  max-width: calc(100% - 16px);
+}
+@media (min-width: 500px) {
+  #authors-addresses {
+    & > section {
+      column-count: 2;
+      column-gap: 20px;
+    }
+    & > section > h2 {
+      column-span: all;
+    }
+    /* hack for break-inside: avoid-column */
+    & address {
+      display: inline-block;
+      break-inside: avoid-column;
+    }
+  }
+}
+
+/* Comments */
+.rfcEditorRemove {
+  & p:first-of-type {
+    font-style: italic;
+  }
+}
+.cref {
+  background-color: rgba(249, 232, 105, 0.3);
+  padding: 2px 4px;
+}
+.crefSource {
+  font-style: italic;
+}
+
+@media screen {
+  #toc {
+    & nav {
+      font-family: var(--font-title);
+      font-weight: 360;
+      & > ul { margin-bottom: 2em; }
+      & ul {
+        margin: 0 0 0 4px;
+        & :is(p, li) {
+          margin: 2px 0;
+        }
+      }
+    }
+    & a.toplink {
+      float: right;
+    }
+  }
+}
+@media not screen {
+  #toc a.toplink {
+    display: none;
+  }
+}
+
+
+/* TOC layout for smaller screens */
+@media screen and (max-width: 929px) {
+  #toc {
+    position: fixed;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    padding: 1px 0 0 0;
+    margin: 0;
+    border-bottom: 1px solid #ccc;
+    opacity: 0.6;
+    & h2 {
+      margin: 0;
+      padding: 2px 0 2px 6px;
+      padding-right: 1em;
+      font-size: 18px;
+      line-height: 24px;
+      min-width: 190px;
+      text-align: right;
+      background-color: #444;
+      color: white;
+      cursor: pointer;
+      &::before { /* css hamburger */
+        float: right;
+        position: relative;
+        width: 1em;
+        height: 1px;
+        left: -164px;
+        margin: 8px 0 0 0;
+        background: white none repeat scroll 0 0;
+        box-shadow: 0 4px 0 0 white, 0 8px 0 0 white;
+        content: "";
+      }
+    }
+    & nav {
+      display: none;
+      background-color: var(--background-color);
+      padding: 0.5em 1em 1em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      height: calc(100vh - 48px);
+      border-left: 1px solid #ddd;
+    }
+    &.active {
+      opacity: 1;
+      & nav { display: block; }
+    }
+    /* Make the collapsed ToC header render white on gray also when it's a link */
+    & h2 a,
+    & h2 a:is(:link, :focus, :hover),
+    & a.toplink,
+    & a.toplink:hover {
+      color: white;
+      background-color: #444;
+      text-decoration: none;
+    }
+    & a.toplink {
+      margin: 2px 0.5em 0;
+    }
+  }
+}
+
+/* TOC layout for wide screens */
+@media screen and (min-width: 930px) {
+  body {
+    padding-right: 360px;
+    padding-right: calc(min(180px + 20%, 500px));
+  }
+  #toc {
+    position: fixed;
+    bottom: 0;
+    right: 0;
+    right: calc(50vw - 480px);
+    width: 312px;
+    margin: 0;
+    padding: 0;
+    z-index: 1;
+    & h2 {
+      margin: 0;
+      padding: 0.25em 1em 1em 0;
+    }
+    & nav {
+      display: block;
+      height: calc(90vh - 84px);
+      bottom: 0;
+      padding: 0.5em 0 2em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+    & a.toplink {
+      margin: 8px 0.5em 0;
+    }
+  }
+  img { /* future proofing */
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* pagination */
+@media print {
+  body {
+    width: 100%;
+  }
+  p {
+    orphans: 3;
+    widows: 3;
+  }
+  #n-copyright-notice {
+    border-bottom: none;
+  }
+  #toc {
+    page-break-before: always;
+    border-top: none;
+    padding-top: 0;
+  }
+  #n-introduction {
+    page-break-before: always;
+  }
+  figure, pre, .vcard {
+    page-break-inside: avoid;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    page-break-after: avoid;
+  }
+  :is(h2, h3, h4, h5, h6)+*, dd {
+    page-break-before: avoid;
+  }
+  pre {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-size: 10pt;
+  }
+  table {
+    border: 1px solid #ddd;
+  }
+  td {
+    border-top: 1px solid #ddd;
+  }
+}
+
+@page :first {
+  padding-top: 0;
+  @top-left {
+    content: normal;
+    border: none;
+  }
+  @top-center {
+    content: normal;
+    border: none;
+  }
+  @top-right {
+    content: normal;
+    border: none;
+  }
+}
+
+@page {
+  size: A4;
+  margin-bottom: 45mm;
+  padding-top: 20px;
+}
+
+/* Dark mode. */
+@media (prefers-color-scheme: dark) {
+:root {
+  --background-color: #121212;
+  --text-color: #f0f0f0;
+  --title-color: #fff;
+  --link-color: #4da4f0;
+  --highlight-color: #282828;
+  --line-color: #444;
+  --pilcrow-weak: #444;
+  --pilcrow-strong: #666;
+  scrollbar-color: #777 #333;
+}
+}
+
+/* SVG Trick: a prefix match works because only black and white are allowed */
+svg {
+  & :is([stroke="black"], [stroke^="#000"]) {
+    stroke: var(--text-color);
+  }
+  & :is([stroke="white"], [stroke^="#fff"]) {
+    stroke: var(--background-color);
+  }
+  & :is([fill="black"], [fill^="#000"], :not([fill], [fill] *)) {
+    fill: var(--text-color);
+  }
+  & :is([fill="white"], [fill^="#fff"]) {
+    fill: var(--background-color);
+  }
+}
+</style>
+
+</head>
+<body class="xml2rfc">
+<table class="ears">
+<thead><tr>
+<td class="left">Internet-Draft</td>
+<td class="center">Path Validation Interoperability in BGP</td>
+<td class="right">December 2026</td>
+</tr></thead>
+<tfoot><tr>
+<td class="left">Xu, et al.</td>
+<td class="center">Expires 3 July 2027</td>
+<td class="right">[Page]</td>
+</tr></tfoot>
+</table>
+<div id="external-metadata" class="document-information"></div>
+<div id="internal-metadata" class="document-information">
+<dl id="identifiers">
+<dt class="label-workgroup">Workgroup:</dt>
+<dd class="workgroup">SIDR Operations</dd>
+<dt class="label-internet-draft">Internet-Draft:</dt>
+<dd class="internet-draft">draft-guo-sidrops-path-validation-interoperability-latest</dd>
+<dt class="label-published">Published:</dt>
+<dd class="published">
+<time datetime="2026-12-30" class="published">30 December 2026</time>
+    </dd>
+<dt class="label-intended-status">Intended Status:</dt>
+<dd class="intended-status">Informational</dd>
+<dt class="label-expires">Expires:</dt>
+<dd class="expires"><time datetime="2027-07-03">3 July 2027</time></dd>
+<dt class="label-authors">Authors:</dt>
+<dd class="authors">
+<div class="author">
+      <div class="author-name">K. Xu</div>
+<div class="org">Tsinghua University</div>
+</div>
+<div class="author">
+      <div class="author-name">X. Wang</div>
+<div class="org">Tsinghua University</div>
+</div>
+<div class="author">
+      <div class="author-name">Y. Guo</div>
+<div class="org">Zhongguancun Laboratory</div>
+</div>
+</dd>
+</dl>
+</div>
+<h1 id="title">Path Validation Interoperability in BGP</h1>
+<section id="section-abstract">
+      <h2 id="abstract"><a href="#abstract" class="selfRef">Abstract</a></h2>
+<p id="section-abstract-1">Multiple Border Gateway Protocol (BGP) path security mechanisms have
+been specified or proposed, including Resource Public Key
+Infrastructure (RPKI) Route Origin Validation (ROV), Autonomous System
+Provider Authorization (ASPA), Only to Customer (OTC) using BGP
+Roles, BGPsec, Autonomous System Relationship Authorization (ASRA),
+and Path Validation by querying ASes (PAVA). While each mechanism
+defines its own verification logic and intended security properties,
+implementations must often operate on shared BGP UPDATE inputs,
+session contexts, and RPKI-to-Router (RTR) data feeds, and may
+evaluate several mechanisms concurrently.<a href="#section-abstract-1" class="pilcrow">¶</a></p>
+<p id="section-abstract-2">This document analyzes interoperability issues in BGP path validation
+from the perspective of the BGP speaker. It introduces a three-layer
+interoperability model covering input and context normalization,
+validation semantics and execution ordering, and result semantics and
+local handling. It classifies concrete conditions under which
+different implementations can produce inconsistent validation
+outcomes or divergent route-handling behavior for the same routing
+information, distinguishes intentional design differences from
+specification or implementation ambiguities, and outlines
+conformance-testing considerations. This document does not modify
+existing validation algorithms, define new BGP path attributes, or
+prescribe operator routing policies.<a href="#section-abstract-2" class="pilcrow">¶</a></p>
+</section>
+<section class="note rfcEditorRemove" id="section-note.1">
+      <h2 id="name-about-this-document">
+<a href="#name-about-this-document" class="section-name selfRef">About This Document</a>
+      </h2>
+<p id="section-note.1-1">This note is to be removed before publishing as an RFC.<a href="#section-note.1-1" class="pilcrow">¶</a></p>
+<p id="section-note.1-2">
+        The latest revision of this draft can be found at <span><a href="https://FCBGP.github.io/path-validation-interoperability/draft-guo-sidrops-path-validation-interoperability.html">https://FCBGP.github.io/path-validation-interoperability/draft-guo-sidrops-path-validation-interoperability.html</a></span>.
+        Status information for this document may be found at <span><a href="https://datatracker.ietf.org/doc/draft-guo-sidrops-path-validation-interoperability/">https://datatracker.ietf.org/doc/draft-guo-sidrops-path-validation-interoperability/</a></span>.<a href="#section-note.1-2" class="pilcrow">¶</a></p>
+<p id="section-note.1-3">Source for this draft and an issue tracker can be found at
+        <span><a href="https://github.com/FCBGP/path-validation-interoperability">https://github.com/FCBGP/path-validation-interoperability</a></span>.<a href="#section-note.1-3" class="pilcrow">¶</a></p>
+</section>
+<div id="status-of-memo">
+<section id="section-boilerplate.1">
+        <h2 id="name-status-of-this-memo">
+<a href="#name-status-of-this-memo" class="section-name selfRef">Status of This Memo</a>
+        </h2>
+<p id="section-boilerplate.1-1">
+        This Internet-Draft is submitted in full conformance with the
+        provisions of BCP 78 and BCP 79.<a href="#section-boilerplate.1-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-2">
+        Internet-Drafts are working documents of the Internet Engineering Task
+        Force (IETF). Note that other groups may also distribute working
+        documents as Internet-Drafts. The list of current Internet-Drafts is
+        at <span><a href="https://datatracker.ietf.org/drafts/current/">https://datatracker.ietf.org/drafts/current/</a></span>.<a href="#section-boilerplate.1-2" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-3">
+        Internet-Drafts are draft documents valid for a maximum of six months
+        and may be updated, replaced, or obsoleted by other documents at any
+        time. It is inappropriate to use Internet-Drafts as reference
+        material or to cite them other than as "work in progress."<a href="#section-boilerplate.1-3" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.1-4">
+        This Internet-Draft will expire on 3 July 2027.<a href="#section-boilerplate.1-4" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="copyright">
+<section id="section-boilerplate.2">
+        <h2 id="name-copyright-notice">
+<a href="#name-copyright-notice" class="section-name selfRef">Copyright Notice</a>
+        </h2>
+<p id="section-boilerplate.2-1">
+            Copyright (c) 2026 IETF Trust and the persons identified as the
+            document authors. All rights reserved.<a href="#section-boilerplate.2-1" class="pilcrow">¶</a></p>
+<p id="section-boilerplate.2-2">
+            This document is subject to BCP 78 and the IETF Trust's Legal
+            Provisions Relating to IETF Documents
+            (<span><a href="https://trustee.ietf.org/license-info">https://trustee.ietf.org/license-info</a></span>) in effect on the date of
+            publication of this document. Please review these documents
+            carefully, as they describe your rights and restrictions with
+            respect to this document. Code Components extracted from this
+            document must include Revised BSD License text as described in
+            Section 4.e of the Trust Legal Provisions and are provided without
+            warranty as described in the Revised BSD License.<a href="#section-boilerplate.2-2" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="toc">
+<section id="section-toc.1">
+        <a href="#" onclick="scroll(0,0)" class="toplink">▲</a><h2 id="name-table-of-contents">
+<a href="#name-table-of-contents" class="section-name selfRef">Table of Contents</a>
+        </h2>
+<nav class="toc"><ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.1">
+            <p id="section-toc.1-1.1.1" class="keepWithNext"><a href="#section-1" class="auto internal xref">1</a>.  <a href="#name-introduction" class="internal xref">Introduction</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.2">
+            <p id="section-toc.1-1.2.1" class="keepWithNext"><a href="#section-2" class="auto internal xref">2</a>.  <a href="#name-conventions-and-definitions" class="internal xref">Conventions and Definitions</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.2.2.1">
+                <p id="section-toc.1-1.2.2.1.1" class="keepWithNext"><a href="#section-2.1" class="auto internal xref">2.1</a>.  <a href="#name-terms" class="internal xref">Terms</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3">
+            <p id="section-toc.1-1.3.1"><a href="#section-3" class="auto internal xref">3</a>.  <a href="#name-background-and-scope" class="internal xref">Background and Scope</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.1">
+                <p id="section-toc.1-1.3.2.1.1"><a href="#section-3.1" class="auto internal xref">3.1</a>.  <a href="#name-primary-scope-standardized-" class="internal xref">Primary Scope: Standardized and Near-Final Mechanisms</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.2">
+                <p id="section-toc.1-1.3.2.2.1"><a href="#section-3.2" class="auto internal xref">3.2</a>.  <a href="#name-extended-scope-emerging-pro" class="internal xref">Extended Scope: Emerging Proposals</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.3.2.3">
+                <p id="section-toc.1-1.3.2.3.1"><a href="#section-3.3" class="auto internal xref">3.3</a>.  <a href="#name-non-goals-and-relationship-" class="internal xref">Non-Goals and Relationship to Other Work</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4">
+            <p id="section-toc.1-1.4.1"><a href="#section-4" class="auto internal xref">4</a>.  <a href="#name-bgp-path-validation-interop" class="internal xref">BGP Path Validation Interoperability Model</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.1">
+                <p id="section-toc.1-1.4.2.1.1"><a href="#section-4.1" class="auto internal xref">4.1</a>.  <a href="#name-layer-1-input-and-context-n" class="internal xref">Layer 1: Input and Context Normalization</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.2">
+                <p id="section-toc.1-1.4.2.2.1"><a href="#section-4.2" class="auto internal xref">4.2</a>.  <a href="#name-layer-2-validation-semantic" class="internal xref">Layer 2: Validation Semantics and Execution Ordering</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.4.2.3">
+                <p id="section-toc.1-1.4.2.3.1"><a href="#section-4.3" class="auto internal xref">4.3</a>.  <a href="#name-layer-3-result-semantics-an" class="internal xref">Layer 3: Result Semantics and Local Handling</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5">
+            <p id="section-toc.1-1.5.1"><a href="#section-5" class="auto internal xref">5</a>.  <a href="#name-sources-of-interoperability" class="internal xref">Sources of Interoperability Issues</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.1">
+                <p id="section-toc.1-1.5.2.1.1"><a href="#section-5.1" class="auto internal xref">5.1</a>.  <a href="#name-input-normalization-and-pre" class="internal xref">Input Normalization and Pre-Validation Divergences</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.2">
+                <p id="section-toc.1-1.5.2.2.1"><a href="#section-5.2" class="auto internal xref">5.2</a>.  <a href="#name-peering-context-and-protoco" class="internal xref">Peering Context and Protocol Applicability Gaps</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.3">
+                <p id="section-toc.1-1.5.2.3.1"><a href="#section-5.3" class="auto internal xref">5.3</a>.  <a href="#name-data-synchronization-and-tr" class="internal xref">Data Synchronization and Transaction Boundaries</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.4">
+                <p id="section-toc.1-1.5.2.4.1"><a href="#section-5.4" class="auto internal xref">5.4</a>.  <a href="#name-algorithmic-variants-and-pa" class="internal xref">Algorithmic Variants and Partial-Deployment Semantics</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.5.2.5">
+                <p id="section-toc.1-1.5.2.5.1"><a href="#section-5.5" class="auto internal xref">5.5</a>.  <a href="#name-cross-mechanism-ordering-an" class="internal xref">Cross-Mechanism Ordering and State Conflation</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6">
+            <p id="section-toc.1-1.6.1"><a href="#section-6" class="auto internal xref">6</a>.  <a href="#name-path-validation-interoperab" class="internal xref">Path Validation Interoperability Scenarios</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.1">
+                <p id="section-toc.1-1.6.2.1.1"><a href="#section-6.1" class="auto internal xref">6.1</a>.  <a href="#name-s1-deprecated-as_set-and-as" class="internal xref">S1: Deprecated AS_SET and AS_CONFED_SET Handling</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.2">
+                <p id="section-toc.1-1.6.2.2.1"><a href="#section-6.2" class="auto internal xref">6.2</a>.  <a href="#name-s2-as_path-reconstruction-p" class="internal xref">S2: AS_PATH Reconstruction, Prepending, and Transparent RS</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.3">
+                <p id="section-toc.1-1.6.2.3.1"><a href="#section-6.3" class="auto internal xref">6.3</a>.  <a href="#name-s3-session-context-complex-" class="internal xref">S3: Session Context, Complex Relationships, and OTC</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.4">
+                <p id="section-toc.1-1.6.2.4.1"><a href="#section-6.4" class="auto internal xref">6.4</a>.  <a href="#name-s4-non-transactional-rtr-up" class="internal xref">S4: Non-Transactional RTR Updates and AS 0 Merging</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.5">
+                <p id="section-toc.1-1.6.2.5.1"><a href="#section-6.5" class="auto internal xref">6.5</a>.  <a href="#name-s5-divergent-algorithmic-op" class="internal xref">S5: Divergent Algorithmic Options and Partial Deployment</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.6.2.6">
+                <p id="section-toc.1-1.6.2.6.1"><a href="#section-6.6" class="auto internal xref">6.6</a>.  <a href="#name-s6-conflating-validation-st" class="internal xref">S6: Conflating Validation States with Route Eligibility</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7">
+            <p id="section-toc.1-1.7.1"><a href="#section-7" class="auto internal xref">7</a>.  <a href="#name-validation-result-semantics" class="internal xref">Validation Result Semantics</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.1">
+                <p id="section-toc.1-1.7.2.1.1"><a href="#section-7.1" class="auto internal xref">7.1</a>.  <a href="#name-minimal-reproducible-test-c" class="internal xref">Minimal Reproducible Test Case Structure</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.2">
+                <p id="section-toc.1-1.7.2.2.1"><a href="#section-7.2" class="auto internal xref">7.2</a>.  <a href="#name-recommended-interoperabilit" class="internal xref">Recommended Interoperability Matrix Dimensions</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.7.2.3">
+                <p id="section-toc.1-1.7.2.3.1"><a href="#section-7.3" class="auto internal xref">7.3</a>.  <a href="#name-distinguishing-conformance-" class="internal xref">Distinguishing Conformance Defects from Policy Choices</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.8">
+            <p id="section-toc.1-1.8.1"><a href="#section-8" class="auto internal xref">8</a>.  <a href="#name-security-considerations" class="internal xref">Security Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.9">
+            <p id="section-toc.1-1.9.1"><a href="#section-9" class="auto internal xref">9</a>.  <a href="#name-iana-considerations" class="internal xref">IANA Considerations</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10">
+            <p id="section-toc.1-1.10.1"><a href="#section-10" class="auto internal xref">10</a>. <a href="#name-references" class="internal xref">References</a></p>
+<ul class="compact toc ulBare ulEmpty">
+<li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10.2.1">
+                <p id="section-toc.1-1.10.2.1.1"><a href="#section-10.1" class="auto internal xref">10.1</a>.  <a href="#name-normative-references" class="internal xref">Normative References</a></p>
+</li>
+              <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.10.2.2">
+                <p id="section-toc.1-1.10.2.2.1"><a href="#section-10.2" class="auto internal xref">10.2</a>.  <a href="#name-informative-references" class="internal xref">Informative References</a></p>
+</li>
+            </ul>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.11">
+            <p id="section-toc.1-1.11.1"><a href="#appendix-A" class="auto internal xref">Appendix A</a>.  <a href="#name-acknowledgments" class="internal xref">Acknowledgments</a></p>
+</li>
+          <li class="compact toc ulBare ulEmpty" id="section-toc.1-1.12">
+            <p id="section-toc.1-1.12.1"><a href="#appendix-B" class="auto internal xref"></a><a href="#name-authors-addresses" class="internal xref">Authors' Addresses</a></p>
+</li>
+        </ul>
+</nav>
+</section>
+</div>
+<div id="intro">
+<section id="section-1">
+      <h2 id="name-introduction">
+<a href="#section-1" class="section-number selfRef">1. </a><a href="#name-introduction" class="section-name selfRef">Introduction</a>
+      </h2>
+<p id="section-1-1">Securing the Border Gateway Protocol (BGP) <span>[<a href="#RFC4271" class="cite xref">RFC4271</a>]</span> against origin
+hijacks, route leaks, and AS_PATH manipulation has led to a suite of
+complementary validation mechanisms. In operational deployments, a
+single BGP speaker may simultaneously perform RPKI-based Route Origin
+Validation (ROV), BGP Role and Only to Customer (OTC) route leak
+checks, and Autonomous System Provider Authorization (ASPA) AS_PATH
+validation, while also anticipating deployment or evaluation of
+BGPsec, Autonomous System Relationship Authorization (ASRA), or
+alternative path-validation proposals.<a href="#section-1-1" class="pilcrow">¶</a></p>
+<p id="section-1-2">Individual compliance with each specification does not automatically
+guarantee interoperable behavior across implementations or consistent
+security outcomes when mechanisms coexist. Three concrete realities
+motivate a cross-mechanism interoperability framework:<a href="#section-1-2" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-1-3">
+<li id="section-1-3.1">
+          <p id="section-1-3.1.1">Cross-specification interface friction: New validation procedures
+interact with existing BGP rules that evolved independently. For
+example, <span>[<a href="#RFC9774" class="cite xref">RFC9774</a>]</span> formally deprecated AS_SET and AS_CONFED_SET
+and requires treating affected UPDATE messages as withdrawn,
+creating potential tension with ASPA procedures that classify
+AS_PATHs containing such segments as Invalid and discuss
+retention in Adj-RIB-In. Similarly, <span>[<a href="#RFC8481" class="cite xref">RFC8481</a>]</span> had to clarify
+<span>[<a href="#RFC6811" class="cite xref">RFC6811</a>]</span> because early ROV implementations diverged over which
+routes receive a validation state and how missing validation data
+is distinguished from Not Found.<a href="#section-1-3.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-1-3.2">
+          <p id="section-1-3.2.1">Shared inputs with non-uniform execution semantics: BGP speakers
+consume shared inputs -- reconstructed AS_PATH attributes,
+peering relationship metadata, and RPKI-to-Router (RTR) cache
+feeds -- before invoking distinct verification procedures.
+Differences in input normalization, session-context derivation,
+or RTR transaction atomicity can cause two compliant-looking
+implementations to reach different outcomes for identical BGP
+messages and RPKI datasets.<a href="#section-1-3.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-1-3.3">
+          <p id="section-1-3.3.1">Absence of a router-side interoperability taxonomy: Recent work
+such as <span>[<a href="#I-D.fu-sidrops-rpki-common-diagnostic-interface" class="cite xref">I-D.fu-sidrops-rpki-common-diagnostic-interface</a>]</span>
+addresses common diagnostics and interoperability at the Relying
+Party (RP) layer for RPKI object validation. However, an
+equivalent analytical framework for BGP-speaker-side path
+validation semantics and cross-mechanism state interpretation
+remains lacking.<a href="#section-1-3.3.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<p id="section-1-4">This document addresses the following central question:<a href="#section-1-4" class="pilcrow">¶</a></p>
+<div class="alignLeft art-text artwork" id="section-1-5">
+<pre>
+  Under what conditions can different BGP path validation
+  implementations produce inconsistent security validation outcomes
+  for the same routing information?
+</pre><a href="#section-1-5" class="pilcrow">¶</a>
+</div>
+<p id="section-1-6">To answer this question systematically, this document defines a
+three-layer interoperability model, catalogs root causes of
+divergent behavior, presents reproducible interoperability scenarios,
+and outlines a structure for conformance and cross-implementation
+testing. It is intended as an Informational framework to support
+clarifications to individual specifications, future diagnostic and
+monitoring work, and operator testing efforts.<a href="#section-1-6" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="conventions-and-definitions">
+<section id="section-2">
+      <h2 id="name-conventions-and-definitions">
+<a href="#section-2" class="section-number selfRef">2. </a><a href="#name-conventions-and-definitions" class="section-name selfRef">Conventions and Definitions</a>
+      </h2>
+<p id="section-2-1">The key words "<span class="bcp14">MUST</span>", "<span class="bcp14">MUST NOT</span>", "<span class="bcp14">REQUIRED</span>", "<span class="bcp14">SHALL</span>", "<span class="bcp14">SHALL NOT</span>", "<span class="bcp14">SHOULD</span>", "<span class="bcp14">SHOULD NOT</span>", "<span class="bcp14">RECOMMENDED</span>", "<span class="bcp14">NOT RECOMMENDED</span>",
+"<span class="bcp14">MAY</span>", and "<span class="bcp14">OPTIONAL</span>" in this document are to be interpreted as
+described in BCP 14 <span>[<a href="#RFC2119" class="cite xref">RFC2119</a>]</span> <span>[<a href="#RFC8174" class="cite xref">RFC8174</a>]</span> when, and only when, they
+appear in all capitals, as shown here.<a href="#section-2-1" class="pilcrow">¶</a></p>
+<div id="terms">
+<section id="section-2.1">
+        <h3 id="name-terms">
+<a href="#section-2.1" class="section-number selfRef">2.1. </a><a href="#name-terms" class="section-name selfRef">Terms</a>
+        </h3>
+<p id="section-2.1-1">The following terms are used in this document:<a href="#section-2.1-1" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlNewline" id="section-2.1-2">
+          <dt id="section-2.1-2.1">Input Normalization:</dt>
+          <dd style="margin-left: 1.5em" id="section-2.1-2.2">
+            <p id="section-2.1-2.2.1">The set of preprocessing operations applied to
+a received BGP UPDATE message, local session metadata, and
+validated RPKI data prior to executing a path validation
+algorithm.<a href="#section-2.1-2.2.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-2.1-2.3">Peering Relationship Context:</dt>
+          <dd style="margin-left: 1.5em" id="section-2.1-2.4">
+            <p id="section-2.1-2.4.1">The locally determined inter-AS
+relationship (for example, Customer, Provider, Peer, Route Server
+(RS), RS-Client, Complex, or Mutual Transit) associated with an
+eBGP session or route, used to select applicable validation rules
+and procedures.<a href="#section-2.1-2.4.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-2.1-2.5">Validation Outcome:</dt>
+          <dd style="margin-left: 1.5em" id="section-2.1-2.6">
+            <p id="section-2.1-2.6.1">The result state produced by executing a
+specific path validation mechanism on a route (for example, Valid,
+Invalid, or Unknown in ASPA; Valid, Invalid, or Not Found in
+ROV).<a href="#section-2.1-2.6.1" class="pilcrow">¶</a></p>
+</dd>
+          <dd class="break"></dd>
+<dt id="section-2.1-2.7">Execution Status:</dt>
+          <dd style="margin-left: 1.5em" id="section-2.1-2.8">
+            <p id="section-2.1-2.8.1">An operational indicator describing whether a
+validation mechanism ran on a route, as distinct from a Validation
+Outcome produced by the algorithm (for example, Not Evaluated,
+Not Applicable, or Validation Data Unavailable).<a href="#section-2.1-2.8.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-2.1-3">Interoperability Divergence:
+:An observable difference between two
+implementations in Validation Outcome, Execution Status, or
+protocol-mandated route error handling when given identical BGP
+messages, peering relationships, and synchronized RPKI inputs.<a href="#section-2.1-3" class="pilcrow">¶</a></p>
+<span class="break"></span><dl class="dlParallel" id="section-2.1-4">
+          <dt id="section-2.1-4.1">Policy Divergence:</dt>
+          <dd style="margin-left: 1.5em" id="section-2.1-4.2">
+            <p id="section-2.1-4.2.1">An intentional difference in route preference,
+filtering, or acceptance resulting from local operator policy
+configuration rather than specification ambiguity or
+implementation error.<a href="#section-2.1-4.2.1" class="pilcrow">¶</a></p>
+</dd>
+        <dd class="break"></dd>
+</dl>
+<p id="section-2.1-5">The abbreviations ROV, ASPA, ASRA, OTC, RTR, RP, and RS retain
+their meanings in the referenced documents.<a href="#section-2.1-5" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="background-and-scope">
+<section id="section-3">
+      <h2 id="name-background-and-scope">
+<a href="#section-3" class="section-number selfRef">3. </a><a href="#name-background-and-scope" class="section-name selfRef">Background and Scope</a>
+      </h2>
+<p id="section-3-1">Because the maturity and deployment status of BGP path validation
+mechanisms vary considerably, this document partitions its scope into
+two tiers so that empirical interoperability testing is not conflated
+with forward-looking semantic analysis.<a href="#section-3-1" class="pilcrow">¶</a></p>
+<div id="primary-scope-standardized-and-near-final-mechanisms">
+<section id="section-3.1">
+        <h3 id="name-primary-scope-standardized-">
+<a href="#section-3.1" class="section-number selfRef">3.1. </a><a href="#name-primary-scope-standardized-" class="section-name selfRef">Primary Scope: Standardized and Near-Final Mechanisms</a>
+        </h3>
+<p id="section-3.1-1">The primary scope encompasses mechanisms that are published RFCs or
+nearing publication with active BGP speaker implementations:<a href="#section-3.1-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-3.1-2.1">
+            <p id="section-3.1-2.1.1">RPKI Route Origin Validation (ROV), as specified in <span>[<a href="#RFC6811" class="cite xref">RFC6811</a>]</span>,
+clarified by <span>[<a href="#RFC8481" class="cite xref">RFC8481</a>]</span>, and extended to BGP export by <span>[<a href="#RFC8893" class="cite xref">RFC8893</a>]</span>.<a href="#section-3.1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.1-2.2">
+            <p id="section-3.1-2.2.1">ASPA-based AS_PATH validation, as specified in
+<span>[<a href="#I-D.ietf-sidrops-aspa-verification" class="cite xref">I-D.ietf-sidrops-aspa-verification</a>]</span>, together with RPKI-to-Router
+Protocol Version 2 (RTRv2) transport in
+<span>[<a href="#I-D.ietf-sidrops-8210bis" class="cite xref">I-D.ietf-sidrops-8210bis</a>]</span>.<a href="#section-3.1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.1-2.3">
+            <p id="section-3.1-2.3.1">BGP Roles and the Only to Customer (OTC) attribute, as specified
+in <span>[<a href="#RFC9234" class="cite xref">RFC9234</a>]</span>.<a href="#section-3.1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.1-2.4">
+            <p id="section-3.1-2.4.1">BGPsec cryptographic path validation, as specified in <span>[<a href="#RFC8205" class="cite xref">RFC8205</a>]</span>.<a href="#section-3.1-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="extended-scope-emerging-proposals">
+<section id="section-3.2">
+        <h3 id="name-extended-scope-emerging-pro">
+<a href="#section-3.2" class="section-number selfRef">3.2. </a><a href="#name-extended-scope-emerging-pro" class="section-name selfRef">Extended Scope: Emerging Proposals</a>
+        </h3>
+<p id="section-3.2-1">The extended scope examines how newer proposals interact semantically
+with the primary-scope mechanisms, even where widespread production
+implementations do not yet exist:<a href="#section-3.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-3.2-2.1">
+            <p id="section-3.2-2.1.1">Autonomous System Relationship Authorization (ASRA), as proposed
+in <span>[<a href="#I-D.sriram-sidrops-asra-verification" class="cite xref">I-D.sriram-sidrops-asra-verification</a>]</span>.<a href="#section-3.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.2-2.2">
+            <p id="section-3.2-2.2.1">Path Validation by querying ASes (PAVA), as proposed in
+<span>[<a href="#I-D.flechier-sidrops-pava" class="cite xref">I-D.flechier-sidrops-pava</a>]</span>.<a href="#section-3.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-3.2-3">Observations regarding extended-scope proposals focus on interface
+assumptions, state semantics, and fallback behavior rather than
+implementation compliance.<a href="#section-3.2-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="non-goals-and-relationship-to-other-work">
+<section id="section-3.3">
+        <h3 id="name-non-goals-and-relationship-">
+<a href="#section-3.3" class="section-number selfRef">3.3. </a><a href="#name-non-goals-and-relationship-" class="section-name selfRef">Non-Goals and Relationship to Other Work</a>
+        </h3>
+<p id="section-3.3-1">This document explicitly does not:<a href="#section-3.3-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-3.3-2.1">
+            <p id="section-3.3-2.1.1">Define a new BGP path validation algorithm or modify existing
+validation algorithms.<a href="#section-3.3-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.3-2.2">
+            <p id="section-3.3-2.2.1">Propose carrying RPKI or path validation states across eBGP
+sessions in BGP path attributes, consistent with the guidance in
+<span>[<a href="#RFC10102" class="cite xref">RFC10102</a>]</span> (BCP 250).<a href="#section-3.3-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.3-2.3">
+            <p id="section-3.3-2.3.1">Prescribe global routing policies (for example, mandating whether
+operators drop or deprioritize Invalid or Unknown routes).<a href="#section-3.3-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-3.3-2.4">
+            <p id="section-3.3-2.4.1">Specify Relying Party object validation or diagnostic interfaces
+for RPKI repositories, which are addressed separately (for
+example, in <span>[<a href="#I-D.fu-sidrops-rpki-common-diagnostic-interface" class="cite xref">I-D.fu-sidrops-rpki-common-diagnostic-interface</a>]</span>).<a href="#section-3.3-2.4.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+</section>
+</div>
+<div id="bgp-path-validation-interoperability-model">
+<section id="section-4">
+      <h2 id="name-bgp-path-validation-interop">
+<a href="#section-4" class="section-number selfRef">4. </a><a href="#name-bgp-path-validation-interop" class="section-name selfRef">BGP Path Validation Interoperability Model</a>
+      </h2>
+<p id="section-4-1">To compare implementations and mechanisms without conflating distinct
+stages of BGP route processing, path validation behavior is decomposed
+into three sequential layers:<a href="#section-4-1" class="pilcrow">¶</a></p>
+<span id="name-bgp-path-validation-interope"></span><div id="fig-model">
+<figure id="figure-1">
+        <div class="alignLeft art-text artwork" id="section-4-2.1">
+<pre>
+      +-------------------------------------------------------------+
+      | Layer 3: Result Semantics and Local Handling                |
+      |   - Outcome vs. Execution Status                            |
+      |   - Error handling vs. local policy                         |
+      |   - Adj-RIB-In retention, re-evaluation, telemetry exposure |
+      +-------------------------------------------------------------+
+                                     ^
+                                     |
+      +-------------------------------------------------------------+
+      | Layer 2: Validation Semantics and Execution Ordering        |
+      |   - Pre-validation checks (e.g., RFC 9774, loop detection)  |
+      |   - Mechanism-specific algorithms (ROV, ASPA, OTC, ...)     |
+      |   - Concurrent execution and precedence boundaries          |
+      +-------------------------------------------------------------+
+                                     ^
+                                     |
+      +-------------------------------------------------------------+
+      | Layer 1: Input and Context Normalization                    |
+      |   - AS_PATH / AS4_PATH reconstruction &amp; path compression    |
+      |   - Peering Relationship Context &amp; AFI/SAFI applicability   |
+      |   - RTR cache snapshot, transaction atomicity, AS 0 merging |
+      +-------------------------------------------------------------+
+</pre>
+</div>
+<figcaption><a href="#figure-1" class="selfRef">Figure 1</a>:
+<a href="#name-bgp-path-validation-interope" class="selfRef">BGP path validation interoperability model</a>
+        </figcaption></figure>
+</div>
+<div id="layer-1-input-and-context-normalization">
+<section id="section-4.1">
+        <h3 id="name-layer-1-input-and-context-n">
+<a href="#section-4.1" class="section-number selfRef">4.1. </a><a href="#name-layer-1-input-and-context-n" class="section-name selfRef">Layer 1: Input and Context Normalization</a>
+        </h3>
+<p id="section-4.1-1">Before any validation logic executes, a BGP speaker constructs the
+effective inputs:<a href="#section-4.1-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4.1-2.1">
+            <p id="section-4.1-2.1.1">Path inputs: Reconstruction of the effective AS_PATH from two- and
+four-octet encodings per <span>[<a href="#RFC6793" class="cite xref">RFC6793</a>]</span>, inspection of path segment
+types, detection of empty or malformed paths, handling of
+consecutive duplicate ASNs (AS prepending), and first-hop neighbor
+AS verification (including exemptions for transparent IXP Route
+Servers <span>[<a href="#RFC7947" class="cite xref">RFC7947</a>]</span>).<a href="#section-4.1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.1-2.2">
+            <p id="section-4.1-2.2.1">Context inputs: Determination of the applicable Address Family
+Identifier / Subsequent Address Family Identifier (AFI/SAFI),
+session-level or prefix-level Peering Relationship Context, and
+whether BGP Roles <span>[<a href="#RFC9234" class="cite xref">RFC9234</a>]</span> are configured locally, negotiated via
+OPEN capabilities, or omitted.<a href="#section-4.1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.1-2.3">
+            <p id="section-4.1-2.3.1">Authorization data inputs: Ingestion of validated payloads from
+one or more RTR caches <span>[<a href="#I-D.ietf-sidrops-8210bis" class="cite xref">I-D.ietf-sidrops-8210bis</a>]</span>, including the
+handling of multiple overlapping ASPA records, AS 0 semantics, and
+transaction boundaries across cache updates.<a href="#section-4.1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+<p id="section-4.1-3">Any divergence at Layer 1 propagates directly into Layer 2, even when
+two implementations execute identical validation algorithms.<a href="#section-4.1-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="layer-2-validation-semantics-and-execution-ordering">
+<section id="section-4.2">
+        <h3 id="name-layer-2-validation-semantic">
+<a href="#section-4.2" class="section-number selfRef">4.2. </a><a href="#name-layer-2-validation-semantic" class="section-name selfRef">Layer 2: Validation Semantics and Execution Ordering</a>
+        </h3>
+<p id="section-4.2-1">Layer 2 defines which checks execute, in what order, and under what
+trust assumptions:<a href="#section-4.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4.2-2.1">
+            <p id="section-4.2-2.1.1">Ordering between BGP syntax/error handling (for example,
+treat-as-withdraw per <span>[<a href="#RFC7606" class="cite xref">RFC7606</a>]</span> and <span>[<a href="#RFC9774" class="cite xref">RFC9774</a>]</span>) and path validation
+procedures.<a href="#section-4.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.2-2.2">
+            <p id="section-4.2-2.2.1">Mechanism-specific evaluation rules (for example, ROV
+longest-match/covering semantics, ASPA upstream vs. downstream
+selection, ASRA Algorithm A vs. Algorithm B, OTC ingress/egress
+checks, or BGPsec signature verification).<a href="#section-4.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.2-2.3">
+            <p id="section-4.2-2.3.1">Interaction boundaries when multiple mechanisms run on the same
+route -- for instance, whether an OTC route-leak drop terminates
+processing before ASPA evaluation is recorded, or whether ASPA
+evaluates a route whose ROV state is Invalid or Not Found.<a href="#section-4.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="layer-3-result-semantics-and-local-handling">
+<section id="section-4.3">
+        <h3 id="name-layer-3-result-semantics-an">
+<a href="#section-4.3" class="section-number selfRef">4.3. </a><a href="#name-layer-3-result-semantics-an" class="section-name selfRef">Layer 3: Result Semantics and Local Handling</a>
+        </h3>
+<p id="section-4.3-1">Layer 3 governs how outputs are represented, retained, exposed, and
+handed to BGP policy and decision processes:<a href="#section-4.3-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-4.3-2.1">
+            <p id="section-4.3-2.1.1">Separation of algorithmic Validation Outcomes from Execution
+Statuses (such as missing context or unavailable cache data).<a href="#section-4.3-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.3-2.2">
+            <p id="section-4.3-2.2.1">Retention of evaluated and non-evaluated routes in Adj-RIB-In to
+permit re-evaluation upon RTR updates or peering-context changes,
+consistent with the lessons reflected in <span>[<a href="#RFC8481" class="cite xref">RFC8481</a>]</span> and
+<span>[<a href="#I-D.ietf-sidrops-aspa-verification" class="cite xref">I-D.ietf-sidrops-aspa-verification</a>]</span>.<a href="#section-4.3-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-4.3-2.3">
+            <p id="section-4.3-2.3.1">Interface boundaries with local import/export policy, BGP
+best-path selection, and local operational telemetry (for example,
+CLI, YANG models, or BMP monitoring), noting that validation
+states are not propagated across eBGP in path attributes
+<span>[<a href="#RFC10102" class="cite xref">RFC10102</a>]</span>.<a href="#section-4.3-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+</section>
+</div>
+<div id="sources-of-interoperability-issues">
+<section id="section-5">
+      <h2 id="name-sources-of-interoperability">
+<a href="#section-5" class="section-number selfRef">5. </a><a href="#name-sources-of-interoperability" class="section-name selfRef">Sources of Interoperability Issues</a>
+      </h2>
+<p id="section-5-1">Across the three layers above, interoperability divergences generally
+originate from five distinct root causes.<a href="#section-5-1" class="pilcrow">¶</a></p>
+<div id="input-normalization-and-pre-validation-divergences">
+<section id="section-5.1">
+        <h3 id="name-input-normalization-and-pre">
+<a href="#section-5.1" class="section-number selfRef">5.1. </a><a href="#name-input-normalization-and-pre" class="section-name selfRef">Input Normalization and Pre-Validation Divergences</a>
+        </h3>
+<p id="section-5.1-1">Implementations can disagree on whether malformed, deprecated, or
+unusual AS_PATH structures are rejected during BGP UPDATE parsing
+(Layer 1 / pre-validation) or passed into validation algorithms to
+produce an Invalid outcome. They can also differ in whether
+AS_PATH / AS4_PATH reconstruction occurs before validation and
+whether prepended ASNs are compressed prior to applying length-based
+or adjacency-based checks.<a href="#section-5.1-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="peering-context-and-protocol-applicability-gaps">
+<section id="section-5.2">
+        <h3 id="name-peering-context-and-protoco">
+<a href="#section-5.2" class="section-number selfRef">5.2. </a><a href="#name-peering-context-and-protoco" class="section-name selfRef">Peering Context and Protocol Applicability Gaps</a>
+        </h3>
+<p id="section-5.2-1">Several mechanisms depend on inter-AS relationship metadata that is
+not uniformly expressible in BGP signaling. <span>[<a href="#RFC9234" class="cite xref">RFC9234</a>]</span> prohibits
+configuring BGP Roles on Complex sessions, and AFI/SAFI-specific
+relationships can differ over a single eBGP session. Moreover,
+implementations vary in how they distinguish a locally configured
+Role from an OPEN-negotiated Role (for example, in non-strict mode
+during incremental deployment), how they resolve conflicts between a
+negotiated Role and local policy overrides, and how they handle
+sessions lacking explicit relationship configuration.<a href="#section-5.2-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="data-synchronization-and-transaction-boundaries">
+<section id="section-5.3">
+        <h3 id="name-data-synchronization-and-tr">
+<a href="#section-5.3" class="section-number selfRef">5.3. </a><a href="#name-data-synchronization-and-tr" class="section-name selfRef">Data Synchronization and Transaction Boundaries</a>
+        </h3>
+<p id="section-5.3-1">Even when connected to identical RPKI caches, BGP speakers can
+observe transient or persistent inconsistencies depending on how they
+process RTRv2 Serial Query and Reset Query updates, apply PDU deltas
+relative to End of Data boundaries <span>[<a href="#I-D.ietf-sidrops-8210bis" class="cite xref">I-D.ietf-sidrops-8210bis</a>]</span>,
+handle multiple caches with diverging views, or merge multiple ASPA
+records (including AS 0) for the same Customer AS.<a href="#section-5.3-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="algorithmic-variants-and-partial-deployment-semantics">
+<section id="section-5.4">
+        <h3 id="name-algorithmic-variants-and-pa">
+<a href="#section-5.4" class="section-number selfRef">5.4. </a><a href="#name-algorithmic-variants-and-pa" class="section-name selfRef">Algorithmic Variants and Partial-Deployment Semantics</a>
+        </h3>
+<p id="section-5.4-1">Where a specification permits optional algorithmic variants or
+fallback behaviors, two compliant implementations can legitimately
+yield different results. Examples include selecting ASRA Algorithm A
+versus Algorithm B <span>[<a href="#I-D.sriram-sidrops-asra-verification" class="cite xref">I-D.sriram-sidrops-asra-verification</a>]</span>, applying
+Downstream fallback on uncategorized Complex sessions in ASPA
+<span>[<a href="#I-D.ietf-sidrops-aspa-verification" class="cite xref">I-D.ietf-sidrops-aspa-verification</a>]</span>, or handling incomplete
+deployment where unattested ASes produce Unknown outcomes rather
+than Invalid outcomes.<a href="#section-5.4-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="cross-mechanism-ordering-and-state-conflation">
+<section id="section-5.5">
+        <h3 id="name-cross-mechanism-ordering-an">
+<a href="#section-5.5" class="section-number selfRef">5.5. </a><a href="#name-cross-mechanism-ordering-an" class="section-name selfRef">Cross-Mechanism Ordering and State Conflation</a>
+        </h3>
+<p id="section-5.5-1">Different mechanisms define superficially similar labels with
+fundamentally different meanings. Conflating those labels -- or
+collapsing multiple mechanism outputs into a single undifferentiated
+"RPKI valid/invalid" indicator -- obscures whether a route passed
+origin validation, failed route-leak detection, or was never
+evaluated at all. Similarly, terminating processing early on one
+check (such as OTC) without recording whether other checks ran can
+cause monitoring and conformance tools to report inconsistent states.<a href="#section-5.5-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="path-validation-interoperability-scenarios">
+<section id="section-6">
+      <h2 id="name-path-validation-interoperab">
+<a href="#section-6" class="section-number selfRef">6. </a><a href="#name-path-validation-interoperab" class="section-name selfRef">Path Validation Interoperability Scenarios</a>
+      </h2>
+<p id="section-6-1">This section presents six concrete, reproducible scenarios (S1-S6)
+mapping directly to the taxonomy in Section 5. Each scenario notes
+the layer involved, the mechanism interaction, and the observable
+divergence to test.<a href="#section-6-1" class="pilcrow">¶</a></p>
+<div id="s1-deprecated-asset-and-asconfedset-handling">
+<section id="section-6.1">
+        <h3 id="name-s1-deprecated-as_set-and-as">
+<a href="#section-6.1" class="section-number selfRef">6.1. </a><a href="#name-s1-deprecated-as_set-and-as" class="section-name selfRef">S1: Deprecated AS_SET and AS_CONFED_SET Handling</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-6.1-1.1">
+            <p id="section-6.1-1.1.1">Layer / Root Cause: Layer 1-2 / Input normalization vs. algorithm
+ordering (Section 5.1).<a href="#section-6.1-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-1.2">
+            <p id="section-6.1-1.2.1">Condition: An eBGP UPDATE carries an AS_PATH containing an AS_SET
+or AS_CONFED_SET segment.<a href="#section-6.1-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.1-1.3">
+            <p id="section-6.1-1.3.1">Interoperability Question: <span>[<a href="#RFC9774" class="cite xref">RFC9774</a>]</span> requires receivers to apply
+treat-as-withdraw per <span>[<a href="#RFC7606" class="cite xref">RFC7606</a>]</span>, removing the route before path
+selection and typically leaving no retained route state for
+ASPA evaluation. By contrast,
+<span>[<a href="#I-D.ietf-sidrops-aspa-verification" class="cite xref">I-D.ietf-sidrops-aspa-verification</a>]</span> specifies ASPA Invalid
+outcomes for paths containing AS_SET or AS_CONFED_SET and
+discusses retaining Invalid routes in Adj-RIB-In. Implementations
+may diverge in whether the route is withdrawn silently, logged as
+an RFC 9774 error, or retained and exposed as ASPA Invalid.<a href="#section-6.1-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="s2-aspath-reconstruction-prepending-and-transparent-rs">
+<section id="section-6.2">
+        <h3 id="name-s2-as_path-reconstruction-p">
+<a href="#section-6.2" class="section-number selfRef">6.2. </a><a href="#name-s2-as_path-reconstruction-p" class="section-name selfRef">S2: AS_PATH Reconstruction, Prepending, and Transparent RS</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-6.2-1.1">
+            <p id="section-6.2-1.1.1">Layer / Root Cause: Layer 1 / Input normalization (Section 5.1).<a href="#section-6.2-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.2-1.2">
+            <p id="section-6.2-1.2.1">Condition: Sub-cases include (a) mixed 2-octet/4-octet speakers
+requiring AS_PATH/AS4_PATH reconciliation <span>[<a href="#RFC6793" class="cite xref">RFC6793</a>]</span>; (b) repeated
+consecutive ASNs (AS prepending); and (c) routes received from a
+transparent IXP Route Server <span>[<a href="#RFC7947" class="cite xref">RFC7947</a>]</span> where the leftmost ASN does
+not equal the eBGP neighbor ASN.<a href="#section-6.2-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.2-1.3">
+            <p id="section-6.2-1.3.1">Interoperability Question: Both ASPA and ASRA operate on
+compressed AS_PATHs without duplicate consecutive ASNs, whereas
+BGPsec <span>[<a href="#RFC8205" class="cite xref">RFC8205</a>]</span> encodes repetition counts in pCount under
+cryptographic signature. Implementations must not treat BGPsec
+pCount handling as interchangeable with ASPA/ASRA compression.
+Likewise, if a transparent RS session is misclassified as an
+ordinary Peer or Provider rather than an RS-Client exemption,
+first-hop ASN checks yield Invalid instead of proceeding with
+validation.<a href="#section-6.2-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="s3-session-context-complex-relationships-and-otc">
+<section id="section-6.3">
+        <h3 id="name-s3-session-context-complex-">
+<a href="#section-6.3" class="section-number selfRef">6.3. </a><a href="#name-s3-session-context-complex-" class="section-name selfRef">S3: Session Context, Complex Relationships, and OTC</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-6.3-1.1">
+            <p id="section-6.3-1.1.1">Layer / Root Cause: Layer 1-2 / Context and applicability gaps
+(Section 5.2).<a href="#section-6.3-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.3-1.2">
+            <p id="section-6.3-1.2.1">Condition: An eBGP session carries (a) a Complex peering
+relationship where prefixes have mixed Customer/Peer/Provider
+semantics; (b) a Mutual Transit relationship; (c) divergent
+relationships across IPv4 Unicast and IPv6 Unicast; or (d) a
+locally configured BGP Role where the peer does not send a
+matching RFC 9234 OPEN capability (non-strict mode).<a href="#section-6.3-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.3-1.3">
+            <p id="section-6.3-1.3.1">Interoperability Question: On Complex sessions, <span>[<a href="#RFC9234" class="cite xref">RFC9234</a>]</span> forbids
+BGP Role configuration (disabling OTC), and
+<span>[<a href="#I-D.sriram-sidrops-asra-verification" class="cite xref">I-D.sriram-sidrops-asra-verification</a>]</span> forbids publishing the
+provider relationship in ASRA customer/peer sets. Different
+implementations can disagree on whether to apply per-prefix
+classification, silently fall back to Downstream validation,
+treat non-strict locally configured Role as valid context for
+ASPA, or skip validation entirely. In contrast, prefix-aware
+schemes such as <span>[<a href="#I-D.flechier-sidrops-pava" class="cite xref">I-D.flechier-sidrops-pava</a>]</span> aim to disambiguate
+per-prefix relationships dynamically.<a href="#section-6.3-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="s4-non-transactional-rtr-updates-and-as-0-merging">
+<section id="section-6.4">
+        <h3 id="name-s4-non-transactional-rtr-up">
+<a href="#section-6.4" class="section-number selfRef">6.4. </a><a href="#name-s4-non-transactional-rtr-up" class="section-name selfRef">S4: Non-Transactional RTR Updates and AS 0 Merging</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-6.4-1.1">
+            <p id="section-6.4-1.1.1">Layer / Root Cause: Layer 1 / Data synchronization (Section 5.3).<a href="#section-6.4-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.4-1.2">
+            <p id="section-6.4-1.2.1">Condition: An RTRv2 server delivers updates replacing one provider
+set with another for a Customer AS, or delivers multiple ASPA
+records for the same Customer AS where one record includes AS 0.<a href="#section-6.4-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.4-1.3">
+            <p id="section-6.4-1.3.1">Interoperability Question: As noted in Section 12 of
+<span>[<a href="#I-D.ietf-sidrops-8210bis" class="cite xref">I-D.ietf-sidrops-8210bis</a>]</span>, implementations that apply incremental
+PDUs before End of Data processing completes can transiently
+produce Invalid or Unknown outcomes for valid paths. Similarly,
+implementations that overwrite rather than take the union of
+multiple provider lists (or misinterpret AS 0 precedence) will
+persistently disagree with compliant implementations.<a href="#section-6.4-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="s5-divergent-algorithmic-options-and-partial-deployment">
+<section id="section-6.5">
+        <h3 id="name-s5-divergent-algorithmic-op">
+<a href="#section-6.5" class="section-number selfRef">6.5. </a><a href="#name-s5-divergent-algorithmic-op" class="section-name selfRef">S5: Divergent Algorithmic Options and Partial Deployment</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-6.5-1.1">
+            <p id="section-6.5-1.1.1">Layer / Root Cause: Layer 2 / Algorithmic variants and partial
+deployment (Section 5.4).<a href="#section-6.5-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.5-1.2">
+            <p id="section-6.5-1.2.1">Condition: A route traverses one or more unattested ASes, or an
+AS publishes conflicting ASPA/ASRA assertions during relationship
+updates or malicious manipulation.<a href="#section-6.5-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.5-1.3">
+            <p id="section-6.5-1.3.1">Interoperability Question: Under
+<span>[<a href="#I-D.sriram-sidrops-asra-verification" class="cite xref">I-D.sriram-sidrops-asra-verification</a>]</span>, Algorithm A and Algorithm
+B can yield opposite outcomes (Valid/Unknown vs. Invalid) on
+identical inputs when a downstream AS advertises an ASPA listing
+the upstream AS as its provider. Separately, in partial ASPA
+deployment, shorter Unknown paths can defeat longer Valid paths
+under standard <span>[<a href="#RFC4271" class="cite xref">RFC4271</a>]</span> best-path selection unless local policy
+expressly distinguishes them. Testing must separate expected
+algorithmic-option differences from unintended defects.<a href="#section-6.5-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="s6-conflating-validation-states-with-route-eligibility">
+<section id="section-6.6">
+        <h3 id="name-s6-conflating-validation-st">
+<a href="#section-6.6" class="section-number selfRef">6.6. </a><a href="#name-s6-conflating-validation-st" class="section-name selfRef">S6: Conflating Validation States with Route Eligibility</a>
+        </h3>
+<ul class="normal">
+<li class="normal" id="section-6.6-1.1">
+            <p id="section-6.6-1.1.1">Layer / Root Cause: Layer 3 / State conflation and execution
+ordering (Section 5.5).<a href="#section-6.6-1.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.6-1.2">
+            <p id="section-6.6-1.2.1">Condition: A route is simultaneously ROV Valid, OTC compliant,
+and ASPA Invalid -- or alternatively, ASPA could not execute due
+to missing peering context or unavailable RTR data.<a href="#section-6.6-1.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-6.6-1.3">
+            <p id="section-6.6-1.3.1">Interoperability Question: Implementations differ if they collapse
+distinct mechanism outputs into one field, map missing RTR data or
+missing peering context to ASPA Unknown or ROV Not Found (contrary
+to the principle clarified in <span>[<a href="#RFC8481" class="cite xref">RFC8481</a>]</span>), or apply policy checks
+such as "not equal to Invalid" in ways that silently treat
+Not Evaluated routes identically to Valid routes. In addition,
+if OTC drops a leaked route before ASPA runs, monitoring exports
+must not misreport the route as ASPA Valid.<a href="#section-6.6-1.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+</section>
+</div>
+<div id="validation-result-semantics">
+<section id="section-7">
+      <h2 id="name-validation-result-semantics">
+<a href="#section-7" class="section-number selfRef">7. </a><a href="#name-validation-result-semantics" class="section-name selfRef">Validation Result Semantics</a>
+      </h2>
+<p id="section-7-1">Cross-mechanism interoperability requires preserving each mechanism's
+distinct semantic meaning rather than forcing incompatible states
+into a single enum. Table 1 summarizes how common Validation
+Outcomes and Execution Statuses relate across the mechanisms in
+scope.<a href="#section-7-1" class="pilcrow">¶</a></p>
+<span id="name-bgp-path-validation-result-"></span><div id="fig-validation-result-semantic">
+<figure id="figure-2">
+        <div class="alignLeft art-text artwork" id="section-7-2.1">
+<pre>
++-------------+-----------+--------------+-----------+--------------+
+| Mechanism   | Positive  | Negative     | Inconcl.  | Not Run /    |
+|             | Outcome   | Outcome      | Outcome   | Unavailable  |
++-------------+-----------+--------------+-----------+--------------+
+| ROV         | Valid     | Invalid      | Not Found | Data Unavail |
+| (RFC 6811/  | (covered, | (covered,    | (no       | / Not Eval   |
+| 8481/8893)  | matching) | mismatching) | covering) | (no cache /  |
+|             |           |              |           | unapplied)   |
++-------------+-----------+--------------+-----------+--------------+
+| ASPA        | Valid     | Invalid      | Unknown   | Data Unavail |
+| (-34)       |           |              | (missing  | / Not Eval / |
+|             |           |              | ASPA)     | Not Appl.    |
++-------------+-----------+--------------+-----------+--------------+
+| OTC         | Compliant | Leak         | N/A       | Not Appl.    |
+| (RFC 9234)  | (no leak) | (discard)    |           | (no Role /   |
+|             |           |              |           | Complex)     |
++-------------+-----------+--------------+-----------+--------------+
+| BGPsec      | Valid     | Invalid      | N/A       | Not Appl.    |
+| (RFC 8205)  | (sig OK)  | (sig fail)   |           | (unsigned    |
+|             |           |              |           | BGP-4 route) |
++-------------+-----------+--------------+-----------+--------------+
+| ASRA (-05)  | Valid     | Invalid      | Unknown   | Data Unavail |
+| (Extended)  | (Alg A/B) | (fake link   | (inherits | / Not Eval   |
+|             |           | / ASPA fail) | ASPA)     |              |
++-------------+-----------+--------------+-----------+--------------+
+| PAVA (-02)  | Valid     | Invalid      | Unknown / | Query Fail / |
+| (Extended)  |           |              | Unverif.  | Timeout      |
++-------------+-----------+--------------+-----------+--------------+
+</pre>
+</div>
+<figcaption><a href="#figure-2" class="selfRef">Figure 2</a>:
+<a href="#name-bgp-path-validation-result-" class="selfRef">BGP path validation result semantics</a>
+        </figcaption></figure>
+</div>
+<ul class="normal">
+<li class="normal" id="section-7-3.1">
+          <p id="section-7-3.1.1">ASPA applies specifically to IPv4/IPv6 Unicast eBGP routes.
+BGPsec defines cryptographic validation on BGPsec_PATH; fallback
+to unsigned BGP-4 updates is handled outside BGPsec validation
+itself.<a href="#section-7-3.1.1" class="pilcrow">¶</a></p>
+</li>
+      </ul>
+<p id="section-7-4">Three semantic invariants follow from <a href="#fig-validation-result-semantic" class="auto internal xref">Figure 2</a>:<a href="#section-7-4" class="pilcrow">¶</a></p>
+<ol start="1" type="1" class="normal type-1" id="section-7-5">
+<li id="section-7-5.1">
+          <p id="section-7-5.1.1">ROV Not Found is not equivalent to ASPA Unknown. The former
+states that no covering ROA exists for the prefix; the latter
+states that insufficient ASPA attestations exist to prove the
+AS_PATH free of leaks or invalid transitions.<a href="#section-7-5.1.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-7-5.2">
+          <p id="section-7-5.2.1">Unknown and Not Found are algorithmic outcomes, whereas
+Data Unavailable, Not Applicable, and Not Evaluated are Execution
+Statuses. Conflating them breaks operational diagnosis and
+obscures misconfiguration or cache outages.<a href="#section-7-5.2.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-7-5.3">
+          <p id="section-7-5.3.1">In multi-mechanism deployments, a positive outcome from one
+mechanism (for example, ROV Valid) never overrides or erases a
+negative outcome from another (for example, ASPA Invalid or OTC
+leak detection).<a href="#section-7-5.3.1" class="pilcrow">¶</a></p>
+</li>
+        <li id="section-7-5.4">
+          <p id="section-7-5.4.1">Conformance and Testing Considerations<a href="#section-7-5.4.1" class="pilcrow">¶</a></p>
+</li>
+      </ol>
+<p id="section-7-6">Because this document is Informational, it does not mandate a
+normative test suite. However, cross-implementation testing is the
+most reliable way to detect the divergences cataloged in Section 6
+and feed precise clarifications back into individual specifications.<a href="#section-7-6" class="pilcrow">¶</a></p>
+<div id="minimal-reproducible-test-case-structure">
+<section id="section-7.1">
+        <h3 id="name-minimal-reproducible-test-c">
+<a href="#section-7.1" class="section-number selfRef">7.1. </a><a href="#name-minimal-reproducible-test-c" class="section-name selfRef">Minimal Reproducible Test Case Structure</a>
+        </h3>
+<p id="section-7.1-1">Each interoperability test vector should specify five immutable input
+elements and the expected Layer 1-3 outputs per mechanism:<a href="#section-7.1-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7.1-2.1">
+            <p id="section-7.1-2.1.1">test_id: Stable identifier referencing the scenario class (for
+example, S1-as-set-01 or S4-as0-union-02).<a href="#section-7.1-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-2.2">
+            <p id="section-7.1-2.2.1">bgp_update: Prefix, AFI/SAFI, wire-encoded AS_PATH (and AS4_PATH
+when applicable), optional OTC attribute, and optional BGPsec_PATH
+or peer capabilities.<a href="#section-7.1-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-2.3">
+            <p id="section-7.1-2.3.1">session_context: Local AS, neighbor AS, local Role / negotiated
+RFC 9234 Role (including strict vs. non-strict flag), transparent
+RS indicator, and Complex or per-prefix classification if any.<a href="#section-7.1-2.3.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-2.4">
+            <p id="section-7.1-2.4.1">auth_data_snapshot: Complete RPKI cache state (ROA VRPs, ASPA
+VAPs including AS 0 entries, router keys, or ASRA test records),
+plus ordered RTRv2 PDU sequences for S4 transactional tests.<a href="#section-7.1-2.4.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.1-2.5">
+            <p id="section-7.1-2.5.1">expected_results: Per-mechanism tuple of (pre_validation_action,
+validation_outcome, execution_status, adj_rib_in_retained), noting
+where specifications intentionally permit more than one outcome.<a href="#section-7.1-2.5.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="recommended-interoperability-matrix-dimensions">
+<section id="section-7.2">
+        <h3 id="name-recommended-interoperabilit">
+<a href="#section-7.2" class="section-number selfRef">7.2. </a><a href="#name-recommended-interoperabilit" class="section-name selfRef">Recommended Interoperability Matrix Dimensions</a>
+        </h3>
+<p id="section-7.2-1">Test campaigns evaluating two or more BGP implementations should
+explicitly record:<a href="#section-7.2-1" class="pilcrow">¶</a></p>
+<ul class="normal">
+<li class="normal" id="section-7.2-2.1">
+            <p id="section-7.2-2.1.1">Implementation name, version, and supported specification revision
+(for example, ASPA draft revision and RTR protocol version).<a href="#section-7.2-2.1.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.2-2.2">
+            <p id="section-7.2-2.2.1">Selected algorithmic options (for example, ASRA Algorithm A vs. B;
+ASPA Complex fallback mode).<a href="#section-7.2-2.2.1" class="pilcrow">¶</a></p>
+</li>
+          <li class="normal" id="section-7.2-2.3">
+            <p id="section-7.2-2.3.1">Whether test divergences arise from Layer 1 normalization, Layer 2
+algorithm selection/ordering, Layer 3 state reporting, or
+intentional Policy Divergence.<a href="#section-7.2-2.3.1" class="pilcrow">¶</a></p>
+</li>
+        </ul>
+</section>
+</div>
+<div id="distinguishing-conformance-defects-from-policy-choices">
+<section id="section-7.3">
+        <h3 id="name-distinguishing-conformance-">
+<a href="#section-7.3" class="section-number selfRef">7.3. </a><a href="#name-distinguishing-conformance-" class="section-name selfRef">Distinguishing Conformance Defects from Policy Choices</a>
+        </h3>
+<p id="section-7.3-1">Before classifying an observed difference as an interoperability
+defect, evaluators should confirm that (a) identical Layer 1 inputs
+and synchronized Layer 1 cache snapshots were presented; (b) the
+comparison evaluates the same mechanism rather than mixing distinct
+columns or rows of Table 1; and (c) the difference is not solely
+caused by operator-configurable policy (such as local-preference
+tuning or route dropping) executed after Validation Outcomes are
+assigned.<a href="#section-7.3-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+</section>
+</div>
+<div id="security-considerations">
+<section id="section-8">
+      <h2 id="name-security-considerations">
+<a href="#section-8" class="section-number selfRef">8. </a><a href="#name-security-considerations" class="section-name selfRef">Security Considerations</a>
+      </h2>
+<p id="section-8-1">Interoperability divergences in BGP path validation directly affect
+routing security posture. If an implementation silently maps missing
+peering context or an incomplete RTR dataset to a permissive state,
+route leaks or forged-path hijacks may bypass configured defenses.
+Conversely, inconsistent handling of deprecated segments, AS 0
+merging, or non-transactional cache updates can cause false-positive
+Invalid outcomes and unnecessary loss of reachability.<a href="#section-8-1" class="pilcrow">¶</a></p>
+<p id="section-8-2">Conflating distinct mechanism states (such as treating ROV Valid as
+superseding ASPA Invalid, or exposing an unevaluated route as Valid)
+creates blind spots in both automated policy and operational
+monitoring. At the same time, attempting to harmonize states by
+carrying validation outcomes in inter-domain BGP path attributes
+introduces spoofing and propagation risks, which <span>[<a href="#RFC10102" class="cite xref">RFC10102</a>]</span> advises
+against.<a href="#section-8-2" class="pilcrow">¶</a></p>
+<p id="section-8-3">This document introduces no new protocol mechanisms, cryptographic
+primitives, or attack surfaces. Its security value lies in helping
+implementers, testers, and operators identify where divergent
+interpretations across existing specifications can weaken intended
+guarantees.<a href="#section-8-3" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="iana-considerations">
+<section id="section-9">
+      <h2 id="name-iana-considerations">
+<a href="#section-9" class="section-number selfRef">9. </a><a href="#name-iana-considerations" class="section-name selfRef">IANA Considerations</a>
+      </h2>
+<p id="section-9-1">This document has no IANA actions.<a href="#section-9-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="sec-combined-references">
+<section id="section-10">
+      <h2 id="name-references">
+<a href="#section-10" class="section-number selfRef">10. </a><a href="#name-references" class="section-name selfRef">References</a>
+      </h2>
+<div id="sec-normative-references">
+<section id="section-10.1">
+        <h3 id="name-normative-references">
+<a href="#section-10.1" class="section-number selfRef">10.1. </a><a href="#name-normative-references" class="section-name selfRef">Normative References</a>
+        </h3>
+<dl class="references">
+<dt id="RFC2119">[RFC2119]</dt>
+        <dd>
+<span class="refAuthor">Bradner, S.</span>, <span class="refTitle">"Key words for use in RFCs to Indicate Requirement Levels"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 2119</span>, <span class="seriesInfo">DOI 10.17487/RFC2119</span>, <time datetime="1997-03" class="refDate">March 1997</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc2119">https://www.rfc-editor.org/rfc/rfc2119</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8174">[RFC8174]</dt>
+      <dd>
+<span class="refAuthor">Leiba, B.</span>, <span class="refTitle">"Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words"</span>, <span class="seriesInfo">BCP 14</span>, <span class="seriesInfo">RFC 8174</span>, <span class="seriesInfo">DOI 10.17487/RFC8174</span>, <time datetime="2017-05" class="refDate">May 2017</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8174">https://www.rfc-editor.org/rfc/rfc8174</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+<div id="sec-informative-references">
+<section id="section-10.2">
+        <h3 id="name-informative-references">
+<a href="#section-10.2" class="section-number selfRef">10.2. </a><a href="#name-informative-references" class="section-name selfRef">Informative References</a>
+        </h3>
+<dl class="references">
+<dt id="I-D.flechier-sidrops-pava">[I-D.flechier-sidrops-pava]</dt>
+        <dd>
+<span class="refAuthor">Fléchier, M.</span>, <span class="refAuthor">Heusse, M.</span>, and <span class="refAuthor">A. Duda</span>, <span class="refTitle">"PAVA: BGP AS_PATH Validation by Querying ASes about Their Relationships"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-flechier-sidrops-pava-02</span>, <time datetime="2026-07-06" class="refDate">6 July 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-flechier-sidrops-pava-02">https://datatracker.ietf.org/doc/html/draft-flechier-sidrops-pava-02</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.fu-sidrops-rpki-common-diagnostic-interface">[I-D.fu-sidrops-rpki-common-diagnostic-interface]</dt>
+        <dd>
+<span class="refAuthor">Fu, Y.</span>, <span class="refAuthor">Xu, M.</span>, <span class="refAuthor">Wang, Y.</span>, and <span class="refAuthor">J. Zhang</span>, <span class="refTitle">"A Common Diagnostic Interface for RPKI Object Validation"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-fu-sidrops-rpki-common-diagnostic-interface-00</span>, <time datetime="2026-12-19" class="refDate">19 December 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-fu-sidrops-rpki-common-diagnostic-interface-00">https://datatracker.ietf.org/doc/html/draft-fu-sidrops-rpki-common-diagnostic-interface-00</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.ietf-sidrops-8210bis">[I-D.ietf-sidrops-8210bis]</dt>
+        <dd>
+<span class="refAuthor">Bush, R.</span>, <span class="refAuthor">Austein, R.</span>, and <span class="refAuthor">T. Harrison</span>, <span class="refTitle">"The Resource Public Key Infrastructure (RPKI) to Router Protocol, Version 2"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-ietf-sidrops-8210bis-32</span>, <time datetime="2026-12-23" class="refDate">23 December 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-ietf-sidrops-8210bis-32">https://datatracker.ietf.org/doc/html/draft-ietf-sidrops-8210bis-32</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.ietf-sidrops-aspa-verification">[I-D.ietf-sidrops-aspa-verification]</dt>
+        <dd>
+<span class="refAuthor">Azimov, A.</span>, <span class="refAuthor">Bogomazov, E.</span>, <span class="refAuthor">Bush, R.</span>, <span class="refAuthor">Patel, K.</span>, <span class="refAuthor">Snijders, J.</span>, and <span class="refAuthor">K. Sriram</span>, <span class="refTitle">"BGP AS_PATH Validation Based on Autonomous System Provider Authorization (ASPA) Objects"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-ietf-sidrops-aspa-verification-34</span>, <time datetime="2026-12-17" class="refDate">17 December 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-ietf-sidrops-aspa-verification-34">https://datatracker.ietf.org/doc/html/draft-ietf-sidrops-aspa-verification-34</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="I-D.sriram-sidrops-asra-verification">[I-D.sriram-sidrops-asra-verification]</dt>
+        <dd>
+<span class="refAuthor">Sriram, K.</span>, <span class="refAuthor">Geng, N.</span>, and <span class="refAuthor">A. Herzberg</span>, <span class="refTitle">"Autonomous System Relationship Authorization (ASRA) as an Extension to ASPA for Enhanced AS Path Verification"</span>, <span class="refContent">Work in Progress</span>, <span class="seriesInfo">Internet-Draft, draft-sriram-sidrops-asra-verification-05</span>, <time datetime="2026-07-06" class="refDate">6 July 2026</time>, <span>&lt;<a href="https://datatracker.ietf.org/doc/html/draft-sriram-sidrops-asra-verification-05">https://datatracker.ietf.org/doc/html/draft-sriram-sidrops-asra-verification-05</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC4271">[RFC4271]</dt>
+        <dd>
+<span class="refAuthor">Rekhter, Y., Ed.</span>, <span class="refAuthor">Li, T., Ed.</span>, and <span class="refAuthor">S. Hares, Ed.</span>, <span class="refTitle">"A Border Gateway Protocol 4 (BGP-4)"</span>, <span class="seriesInfo">RFC 4271</span>, <span class="seriesInfo">DOI 10.17487/RFC4271</span>, <time datetime="2006-01" class="refDate">January 2006</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc4271">https://www.rfc-editor.org/rfc/rfc4271</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6793">[RFC6793]</dt>
+        <dd>
+<span class="refAuthor">Vohra, Q.</span> and <span class="refAuthor">E. Chen</span>, <span class="refTitle">"BGP Support for Four-Octet Autonomous System (AS) Number Space"</span>, <span class="seriesInfo">RFC 6793</span>, <span class="seriesInfo">DOI 10.17487/RFC6793</span>, <time datetime="2012-12" class="refDate">December 2012</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6793">https://www.rfc-editor.org/rfc/rfc6793</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC6811">[RFC6811]</dt>
+        <dd>
+<span class="refAuthor">Mohapatra, P.</span>, <span class="refAuthor">Scudder, J.</span>, <span class="refAuthor">Ward, D.</span>, <span class="refAuthor">Bush, R.</span>, and <span class="refAuthor">R. Austein</span>, <span class="refTitle">"BGP Prefix Origin Validation"</span>, <span class="seriesInfo">RFC 6811</span>, <span class="seriesInfo">DOI 10.17487/RFC6811</span>, <time datetime="2013-01" class="refDate">January 2013</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc6811">https://www.rfc-editor.org/rfc/rfc6811</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7606">[RFC7606]</dt>
+        <dd>
+<span class="refAuthor">Chen, E., Ed.</span>, <span class="refAuthor">Scudder, J., Ed.</span>, <span class="refAuthor">Mohapatra, P.</span>, and <span class="refAuthor">K. Patel</span>, <span class="refTitle">"Revised Error Handling for BGP UPDATE Messages"</span>, <span class="seriesInfo">RFC 7606</span>, <span class="seriesInfo">DOI 10.17487/RFC7606</span>, <time datetime="2015-08" class="refDate">August 2015</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7606">https://www.rfc-editor.org/rfc/rfc7606</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC7947">[RFC7947]</dt>
+        <dd>
+<span class="refAuthor">Jasinska, E.</span>, <span class="refAuthor">Hilliard, N.</span>, <span class="refAuthor">Raszuk, R.</span>, and <span class="refAuthor">N. Bakker</span>, <span class="refTitle">"Internet Exchange BGP Route Server"</span>, <span class="seriesInfo">RFC 7947</span>, <span class="seriesInfo">DOI 10.17487/RFC7947</span>, <time datetime="2016-09" class="refDate">September 2016</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc7947">https://www.rfc-editor.org/rfc/rfc7947</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8205">[RFC8205]</dt>
+        <dd>
+<span class="refAuthor">Lepinski, M., Ed.</span> and <span class="refAuthor">K. Sriram, Ed.</span>, <span class="refTitle">"BGPsec Protocol Specification"</span>, <span class="seriesInfo">RFC 8205</span>, <span class="seriesInfo">DOI 10.17487/RFC8205</span>, <time datetime="2017-09" class="refDate">September 2017</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8205">https://www.rfc-editor.org/rfc/rfc8205</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8481">[RFC8481]</dt>
+        <dd>
+<span class="refAuthor">Bush, R.</span>, <span class="refTitle">"Clarifications to BGP Origin Validation Based on Resource Public Key Infrastructure (RPKI)"</span>, <span class="seriesInfo">RFC 8481</span>, <span class="seriesInfo">DOI 10.17487/RFC8481</span>, <time datetime="2018-09" class="refDate">September 2018</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8481">https://www.rfc-editor.org/rfc/rfc8481</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC8893">[RFC8893]</dt>
+        <dd>
+<span class="refAuthor">Bush, R.</span>, <span class="refAuthor">Volk, R.</span>, and <span class="refAuthor">J. Heitz</span>, <span class="refTitle">"Resource Public Key Infrastructure (RPKI) Origin Validation for BGP Export"</span>, <span class="seriesInfo">RFC 8893</span>, <span class="seriesInfo">DOI 10.17487/RFC8893</span>, <time datetime="2020-09" class="refDate">September 2020</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc8893">https://www.rfc-editor.org/rfc/rfc8893</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9234">[RFC9234]</dt>
+        <dd>
+<span class="refAuthor">Azimov, A.</span>, <span class="refAuthor">Bogomazov, E.</span>, <span class="refAuthor">Bush, R.</span>, <span class="refAuthor">Patel, K.</span>, and <span class="refAuthor">K. Sriram</span>, <span class="refTitle">"Route Leak Prevention and Detection Using Roles in UPDATE and OPEN Messages"</span>, <span class="seriesInfo">RFC 9234</span>, <span class="seriesInfo">DOI 10.17487/RFC9234</span>, <time datetime="2022-05" class="refDate">May 2022</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9234">https://www.rfc-editor.org/rfc/rfc9234</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC9774">[RFC9774]</dt>
+        <dd>
+<span class="refAuthor">Kumari, W.</span>, <span class="refAuthor">Sriram, K.</span>, <span class="refAuthor">Hannachi, L.</span>, and <span class="refAuthor">J. Haas</span>, <span class="refTitle">"Deprecation of AS_SET and AS_CONFED_SET in BGP"</span>, <span class="seriesInfo">RFC 9774</span>, <span class="seriesInfo">DOI 10.17487/RFC9774</span>, <time datetime="2025-05" class="refDate">May 2025</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc9774">https://www.rfc-editor.org/rfc/rfc9774</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+<dt id="RFC10102">[RFC10102]</dt>
+      <dd>
+<span class="refAuthor">Snijders, J.</span>, <span class="refAuthor">Fiebig, T.</span>, and <span class="refAuthor">M. A. Stucchi</span>, <span class="refTitle">"Guidance to Avoid Carrying Resource Public Key Infrastructure (RPKI) Validation States in BGP Path Attributes"</span>, <span class="seriesInfo">BCP 250</span>, <span class="seriesInfo">RFC 10102</span>, <span class="seriesInfo">DOI 10.17487/RFC10102</span>, <time datetime="2026-11" class="refDate">November 2026</time>, <span>&lt;<a href="https://www.rfc-editor.org/rfc/rfc10102">https://www.rfc-editor.org/rfc/rfc10102</a>&gt;</span>. </dd>
+<dd class="break"></dd>
+</dl>
+</section>
+</div>
+</section>
+</div>
+<div id="acknowledgments">
+<section id="appendix-A">
+      <h2 id="name-acknowledgments">
+<a href="#appendix-A" class="section-number selfRef">Appendix A. </a><a href="#name-acknowledgments" class="section-name selfRef">Acknowledgments</a>
+      </h2>
+<p id="appendix-A-1">TODO acknowledge.<a href="#appendix-A-1" class="pilcrow">¶</a></p>
+</section>
+</div>
+<div id="authors-addresses">
+<section id="appendix-B">
+      <h2 id="name-authors-addresses">
+<a href="#name-authors-addresses" class="section-name selfRef">Authors' Addresses</a>
+      </h2>
+<address class="vcard">
+        <div dir="auto" class="left"><span class="fn nameRole">Ke Xu</span></div>
+<div dir="auto" class="left"><span class="org">Tsinghua University</span></div>
+<div dir="auto" class="left"><span class="locality">Beijing</span></div>
+<div dir="auto" class="left"><span class="country-name">China</span></div>
+<div class="email">
+<span>Email:</span>
+<a href="mailto:xuke@tsinghua.edu.cn" class="email">xuke@tsinghua.edu.cn</a>
+</div>
+</address>
+<address class="vcard">
+        <div dir="auto" class="left"><span class="fn nameRole">Xiaoliang Wang</span></div>
+<div dir="auto" class="left"><span class="org">Tsinghua University</span></div>
+<div dir="auto" class="left"><span class="locality">Beijing</span></div>
+<div dir="auto" class="left"><span class="country-name">China</span></div>
+<div class="email">
+<span>Email:</span>
+<a href="mailto:wangxiaoliang0623@foxmail.com" class="email">wangxiaoliang0623@foxmail.com</a>
+</div>
+</address>
+<address class="vcard">
+        <div dir="auto" class="left"><span class="fn nameRole">Yangfei Guo</span></div>
+<div dir="auto" class="left"><span class="org">Zhongguancun Laboratory</span></div>
+<div dir="auto" class="left"><span class="locality">Beijing</span></div>
+<div dir="auto" class="left"><span class="country-name">China</span></div>
+<div class="email">
+<span>Email:</span>
+<a href="mailto:guoyangfei@zgclab.edu.cn" class="email">guoyangfei@zgclab.edu.cn</a>
+</div>
+</address>
+</section>
+</div>
+<script>const toc = document.getElementById("toc");
+toc.querySelector("h2").addEventListener("click", e => {
+  toc.classList.toggle("active");
+});
+toc.querySelector("nav").addEventListener("click", e => {
+  toc.classList.remove("active");
+});
+</script>
+</body>
+</html>
