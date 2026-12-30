@@ -560,13 +560,13 @@ scope.
 +-------------+-----------+--------------+-----------+--------------+
 | ASPA        | Valid     | Invalid      | Unknown   | Data Unavail |
 | (-34)       |           |              | (missing  | / Not Eval / |
-|             |           |              | ASPA)     | Not Appl.\*  |
+|             |           |              | ASPA)     | Not Appl.    |
 +-------------+-----------+--------------+-----------+--------------+
 | OTC         | Compliant | Leak         | N/A       | Not Appl.    |
 | (RFC 9234)  | (no leak) | (discard)    |           | (no Role /   |
 |             |           |              |           | Complex)     |
 +-------------+-----------+--------------+-----------+--------------+
-| BGPsec      | Valid     | Invalid      | N/A\*\*   | Not Appl.    |
+| BGPsec      | Valid     | Invalid      | N/A       | Not Appl.    |
 | (RFC 8205)  | (sig OK)  | (sig fail)   |           | (unsigned    |
 |             |           |              |           | BGP-4 route) |
 +-------------+-----------+--------------+-----------+--------------+
@@ -581,7 +581,7 @@ scope.
 {: #fig-validation-result-semantic title="BGP path validation result semantics"}
 
 - ASPA applies specifically to IPv4/IPv6 Unicast eBGP routes.
-  \*\* BGPsec defines cryptographic validation on BGPsec_PATH; fallback
+  BGPsec defines cryptographic validation on BGPsec_PATH; fallback
   to unsigned BGP-4 updates is handled outside BGPsec validation
   itself.
 
