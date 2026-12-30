@@ -58,7 +58,7 @@ informative:
   I-D.ietf-sidrops-8210bis: # The Resource Public Key Infrastructure (RPKI) to Router Protocol, Version 2
   ASPA-Verification: I-D.ietf-sidrops-aspa-verification # BGP AS_PATH Validation Based on Autonomous System Provider Authorization (ASPA) Objects
   ASRA-Verification: I-D.sriram-sidrops-asra-verification # Autonomous System Relationship Authorization (ASRA) as an Extension to ASPA for Enhanced AS Path Verification
-  PAVA: I-D.flechier-sidrops-pava # PAVA: BGP AS_PATH Validation by Querying ASes about Their Relationships
+  I-D.flechier-sidrops-pava # PAVA: BGP AS_PATH Validation by Querying ASes about Their Relationships
   I-D.fu-sidrops-rpki-common-diagnostic-interface: # A Common Diagnostic Interface for RPKI Object Validation
 
 
