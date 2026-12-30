@@ -2,7 +2,7 @@
 
 
 
-sidrops                                                            K. Xu
+SIDR Operations                                                    K. Xu
 Internet-Draft                                                   X. Wang
 Intended status: Informational                       Tsinghua University
 Expires: 3 July 2027                                              Y. Guo
@@ -22,16 +22,18 @@ About This Document
    This note is to be removed before publishing as an RFC.
 
    The latest revision of this draft can be found at
-   https://example.com/LATEST.  Status information for this document may
-   be found at https://datatracker.ietf.org/doc/draft-guo-sidrops-path-
-   validation-interoperability/.
+   https://FCBGP.github.io/path-validation-interoperability/draft-guo-
+   sidrops-path-validation-interoperability.html.  Status information
+   for this document may be found at https://datatracker.ietf.org/doc/
+   draft-guo-sidrops-path-validation-interoperability/.
 
-   Discussion of this document takes place on the WG Working Group
-   mailing list (mailto:WG@example.com), which is archived at
-   https://example.com/WG.
+   Discussion of this document takes place on the SIDR Operations
+   Working Group mailing list (mailto:sidrops@ietf.org), which is
+   archived at https://mailarchive.ietf.org/arch/browse/sidrops/.
+   Subscribe at https://www.ietf.org/mailman/listinfo/sidrops/.
 
    Source for this draft and an issue tracker can be found at
-   https://github.com/USER/REPO.
+   https://github.com/FCBGP/path-validation-interoperability.
 
 Status of This Memo
 
